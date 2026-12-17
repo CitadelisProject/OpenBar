@@ -40,6 +40,7 @@ type settings struct {
 	StrongMagnet   bool `json:",omitempty"`
 	SnapIndicators bool `json:",omitempty"`
 	AutoUpdate     bool // check for a new version now and then
+	KlineCacheMB   int  // per data.json, in MiB
 	// FuturesRTH shows futures' intraday bars in the regular trading hours
 	// only (RTH), not the whole electronic session (ETH).
 	FuturesRTH bool `json:",omitempty"`
@@ -288,6 +289,7 @@ func defaultSettings() settings {
 		Chart:        defaultStyle(),
 		Magnet:       true,
 		AutoUpdate:   true,
+		KlineCacheMB: defaultKlineCacheMB,
 		FavTools:     []string{"trend", "hline", "rect", "fib", "long", "short"},
 		FavBar:       true,
 		FavX:         1,
@@ -348,6 +350,7 @@ func parseSettings(data []byte) settings {
 	saved.Charts = nil
 	json.Unmarshal(data, &saved)
 	s := saved.settings
+	s.KlineCacheMB = normalizedKlineCacheMB(s.KlineCacheMB)
 	if len(s.Charts) == 0 {
 		s.Charts = []chartSettings{{Symbol: saved.Symbol, Interval: saved.Interval, Indicators: saved.Indicators}}
 	}
