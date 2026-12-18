@@ -4,12 +4,13 @@
 
 # OpenBar
 
-**替代 TradingView 最好的开源原生桌面看图软件（Windows / macOS）**
+**替代 TradingView 最好的开源原生桌面看图软件（Windows / macOS / Linux）**
 
 [English](README.md) · **简体中文** · [中文官网](https://margbug01.github.io/OpenBar/zh.html) · [English Site](https://margbug01.github.io/OpenBar/) · [下载最新版](https://github.com/margbug01/OpenBar/releases/latest) · [更新记录](CHANGELOG.md)
 
 [![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-23272e?style=flat-square&logo=windows&logoColor=white)](https://github.com/margbug01/OpenBar/releases/latest)
 [![macOS 12+ Apple Silicon](https://img.shields.io/badge/macOS-12%2B%20Apple%20Silicon-23272e?style=flat-square&logo=apple&logoColor=white)](https://github.com/margbug01/OpenBar/releases/latest)
+[![Linux x64](https://img.shields.io/badge/Linux-x64-23272e?style=flat-square&logo=linux&logoColor=white)](https://github.com/margbug01/OpenBar/releases/latest)
 [![Go 1.27](https://img.shields.io/badge/Go-1.27-23272e?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
 [![UI MyGo](https://img.shields.io/badge/UI-MyGo-15624a?style=flat-square)](https://github.com/egoist/mygo)
 [![License MIT](https://img.shields.io/badge/license-MIT-15624a?style=flat-square)](LICENSE)
@@ -19,7 +20,7 @@
 
 </div>
 
-> **OpenBar**（0.6.1 及以前曾叫 Candle）是面向 Windows 10/11 与 macOS 12+（Apple 芯片）的开源原生桌面看图软件，采用 Go + MyGo 直接编译。无需 Electron / WebView 网页壳、免登录账号、免付费订阅，公开行情免交易所 API Key，在单个轻量安装包（macOS DMG 5.5 MB / Windows ZIP 7.2 MB）里提供 8 种图表类型（含平均 K 线、砖形图与基线图）、38 个内置指标与策略（含 VPVR、SMC、K 线形态、RSI 背离与线性回归通道）、Pine Script v5/v6 指标与 `strategy()` 策略回测、17 种画线工具（含锚定 VWAP 与盈亏比）、多品种百分比对比叠加、41 种多图布局、后台桌面价格警报、支持模拟下单的 K 线回放、自选技术扫描器、加密货币实时 L2 盘口深度、交易笔记、一键导出 CSV 与按需开启的本机 AI/Agent HTTP 接口。
+> **OpenBar**（0.6.1 及以前曾叫 Candle）是面向 Windows 10/11、macOS 12+（Apple 芯片）与 Linux（x64）的开源原生桌面看图软件，采用 Go + MyGo 直接编译。无需 Electron / WebView 网页壳、免登录账号、免付费订阅，公开行情免交易所 API Key，在单个轻量安装包（macOS DMG 5.5 MB / Windows ZIP 7.2 MB）里提供 8 种图表类型（含平均 K 线、砖形图与基线图）、38 个内置指标与策略（含 VPVR、SMC、K 线形态、RSI 背离与线性回归通道）、Pine Script v5/v6 指标与 `strategy()` 策略回测、17 种画线工具（含锚定 VWAP 与盈亏比）、多品种百分比对比叠加、41 种多图布局、后台桌面价格警报、支持模拟下单的 K 线回放、自选技术扫描器、加密货币实时 L2 盘口深度、交易笔记、一键导出 CSV 与按需开启的本机 AI/Agent HTTP 接口。
 
 ## 目录
 
@@ -75,8 +76,8 @@ OpenBar 在同一个全局搜索框（<kbd>⌘K</kbd> 或直接打字）和自�
 - **A 股与港股双源机制**：优先使用东方财富（`push2his.eastmoney.com` K 线与 `push2.eastmoney.com` 报价），两台服务器独立限流冷却；当东财拒连、报错或进入冷却期时，OpenBar 自动无缝切换到腾讯行情（`web.ifzq.gtimg.cn` / `ifzq.gtimg.cn` / `qt.gtimg.cn`），保证 K 线、实时轮询、报价和品种信息不断档。东财恢复后自动回切。
 - **国内期货**：OpenBar 像天勤 TqSdk 一样，用你自己的免费[快期账号](https://www.shinnytech.com/register-intro/)登录信易科技的行情（「设置 › 数据源」）。`SHFE:au` 跟着主力合约换月（`KQ.m@SHFE.au`），`SHFE:au2606` 是具体合约；郑商所合约写 `SR605` 或 `SR2605` 都行。账号和密码原样存在 `settings.json` 里。
 - **配置与缓存位置**：
-  - 设置、自选、画线、警报与布局：Windows `%APPDATA%\OpenBar\settings.json`，macOS `~/Library/Application Support/OpenBar/settings.json`。
-  - 图标与清单缓存：Windows `%LOCALAPPDATA%\OpenBar`，macOS `~/Library/Caches/OpenBar`。
+  - 设置、自选、画线、警报与布局：Windows `%APPDATA%\OpenBar\settings.json`，macOS `~/Library/Application Support/OpenBar/settings.json`，Linux `~/.config/OpenBar/settings.json`。
+  - 图标与清单缓存：Windows `%LOCALAPPDATA%\OpenBar`，macOS `~/Library/Caches/OpenBar`，Linux `~/.cache/OpenBar`。
 
 </details>
 
@@ -174,6 +175,7 @@ Binance 永续入场单的保护单在成交后另行提交。待保护记录保
 
 - **macOS 12 及以上（Apple 芯片）**：下载 `OpenBar-v0.20.0-macos-arm64.dmg`，将 `OpenBar.app` 拖进「应用程序」再打开。
 - **Windows 10 / 11（x64）**：下载 `OpenBar-v0.20.0-windows-x64.zip`，解压到有写入权限的文件夹（如桌面或 `D:\OpenBar`，勿放 `Program Files` 以免影响自动更新），双击 `OpenBar.exe` 即可运行。
+- **Linux（x64，GTK 4.14 及以上）**：安装 `OpenBar-v0.20.0-linux-amd64.deb`（Debian 13+、Ubuntu 24.04+）或 `OpenBar-v0.20.0-linux-amd64.rpm`（Fedora、openSUSE），会自动装好 GTK 并提供 `openbar` 命令；也可以运行 `curl -fsSL https://github.com/margbug01/OpenBar/releases/latest/download/install.sh | sh` 装到当前用户的 `~/.local`，这样应用内更新可用。deb / rpm 安装的版本不在应用内更新，随新的安装包升级。
 - **界面语言与自动更新**：默认随系统语言自动切换简体中文或 English（「设置 › 版面 › 语言」可手动改）。软件启动及每 12 小时自动检查 GitHub 新版，支持在「设置 › 关于」一键校验签名并增量更新重启。
 
 ### 从源码编译
@@ -190,6 +192,9 @@ go build -trimpath -ldflags="-H windowsgui -s -w" -o ../outputs/OpenBar.exe .
 
 # macOS (Apple Silicon)
 go run github.com/egoist/mygo/cmd/mygo@v0.11.1 build -skip-dmg
+
+# Linux (x64)：运行时需要 GTK 4.14+，编译不需要 cgo 和 GTK 头文件
+go build -trimpath -ldflags="-s -w" -o ../outputs/openbar .
 ```
 
 macOS 去掉 `-skip-dmg` 会一并打包 DMG；未配 Apple 开发者证书时使用 ad-hoc 签名，本机可直接运行。
@@ -254,7 +259,7 @@ VWAP、`timeframe.change("D")` 等按交易日计算的规则：加密货币按 
 
 ### 自定义 Pine Script 指标目录与能力边界
 
-指标文件夹位于设置旁（Windows `%APPDATA%\OpenBar\indicators`，macOS `~/Library/Application Support/OpenBar/indicators`），一个 `.pine` 文件即一个独立指标或策略：
+指标文件夹位于设置旁（Windows `%APPDATA%\OpenBar\indicators`，macOS `~/Library/Application Support/OpenBar/indicators`，Linux `~/.config/OpenBar/indicators`），一个 `.pine` 文件即一个独立指标或策略：
 
 - **热加载与 AI 友好**：OpenBar 每 1.5 秒监听一次指标文件夹，新增或修改 `.pine` 自动生效并带语法检查；目录内附带 `README.md` 与 `_status.json`，方便让 Coding Agent 直接生成并校验自定义指标与策略。
 - **已支持语法**：`indicator` / `study`、`strategy()`（`strategy.entry`、`strategy.close`、`strategy.close_all`、`strategy.exit`、`strategy.cancel`、`strategy.cancel_all`、仓位/手续费/滑点/按加仓 ID 独立平仓及 `strategy.*` 绩效变量）、`input.*`、`var`、`:=`、`if` / `for` / `while` / `switch`、自定义函数、自定义类型（`type`）与方法（`method`）、`x[n]`、`ta.*`、`math.*`、`color.*`、`plot`、`hline`、`fill`、`bgcolor`、`plotshape`、`plotchar`、`plotarrow`、数组（`array.*`）、`label`、`line`、`box`（`new`、`delete`、`copy`、`get_*`、`set_*`、延伸、箭头、对齐、`max_*_count`）、`linefill`、`chart.point`，以及本品种更大周期的 `request.security`（支持 lookahead、gaps 和多值元组）。
@@ -267,7 +272,7 @@ VWAP、`timeframe.change("D")` 等按交易日计算的规则：加密货币按 
 - **交易范围**：交易窗口支持 Binance、OKX、Bitget 现货及 USDT 永续账户，其余行情源仅用于看图。K 线回放模拟下单与 Pine 策略回测仍为本地模拟。
 - **部分市场覆盖与延迟**：未接入北交所、韩国 KOSDAQ、币安交割/币本位合约以及 Bybit/MEXC 的 USDC 永续；CME 期货晚 10 分钟、韩股与日股晚 20 分钟、VIX 晚 15 分钟、日经 225 晚 30 分钟，Yahoo 的日股分钟线从 9:00 开盘后几分钟才开始；外汇来自 Yahoo 公开源，无成交量，周日开盘头几小时缺失，日线最多回看 730 天。
 - **A 股 / 港股分钟历史上限**：东方财富分钟线约 1.5 个月（1m 仅当日）；触发腾讯兜底时 5m/15m 最多 320 根、1h 最多 400 根、1m 最多 800 根、港股分钟线最多 5 个交易日。
-- **平台范围**：macOS 预编译包当前仅支持 Apple Silicon（arm64），未打包 Intel x64。
+- **平台范围**：macOS 预编译包当前仅支持 Apple Silicon（arm64），未打包 Intel x64。Linux 包只有 x64，需要 GTK 4.14 及以上；文字用系统字体排版，DejaVu Sans 这类偏宽的字体下少数标签会以省略号结尾。
 
 ---
 
@@ -325,7 +330,7 @@ CME 实时行情需要交易所付费授权，公开免费源（Yahoo、TradingV
 <details>
 <summary><b>更新装不上怎么办？</b></summary>
 
-应用内更新需要写入程序所在目录：macOS 必须拖到「应用程序」后运行（不要直接在 DMG 里启动），Windows 解压到非 `Program Files` 目录。连 GitHub 同样走系统代理；实在不行可直接到 Releases 下载新版覆盖，设置和画线均存放在用户数据目录不会丢失。
+应用内更新需要写入程序所在目录：macOS 必须拖到「应用程序」后运行（不要直接在 DMG 里启动），Windows 解压到非 `Program Files` 目录，Linux 用 `install.sh` 装到 `~/.local`（deb / rpm 装的版本随安装包升级）。连 GitHub 同样走系统代理；实在不行可直接到 Releases 下载新版覆盖，设置和画线均存放在用户数据目录不会丢失。
 
 </details>
 
@@ -376,7 +381,7 @@ go run tools/macicon.go docs/icon-macos.svg work/assets/icon-macos.png
 
 ### 发版流程
 
-使用 [`tools/release.go`](tools/release.go) 自动完成版本同步、Windows `.syso` 与 `Candle.exe` 转接程序构建、双平台并行 `mygo build`、DMG/ZIP 打包和并发上传：
+使用 [`tools/release.go`](tools/release.go) 自动完成版本同步、Windows `.syso` 与 `Candle.exe` 转接程序构建、三平台并行 `mygo build`、DMG/ZIP/deb/rpm 打包和并发上传：
 
 1. **一次性预装工具**（装进 `GOBIN`，省去每次 `go run` 编译开销）：
 
@@ -397,7 +402,7 @@ go run tools/macicon.go docs/icon-macos.svg work/assets/icon-macos.png
    # 本机全并行签名构建 + 并发上传（私钥不出本机）
    openbar-release cut 0.20.0 -mode local
 
-   # 或仅推送 tag，由 GitHub Actions (.github/workflows/release.yml) 双端并行构建发布
+   # 或仅推送 tag，由 GitHub Actions (.github/workflows/release.yml) 各平台并行构建发布
    # （需先在仓库 Secrets 配置 MYGO_UPDATER_PRIVATE_KEY）
    openbar-release cut 0.20.0 -mode tag
    ```
