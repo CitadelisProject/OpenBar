@@ -113,6 +113,7 @@ jobs:
           test -f outputs/release/OpenBar.exe
           test -f outputs/release/update-linux-amd64.json
           test -f outputs/release/install.sh
+          test -f outputs/release/PKGBUILD
           ls outputs/release/OpenBar-v*-linux-amd64.deb
           ls outputs/release/OpenBar-v*-linux-amd64.rpm
 

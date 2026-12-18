@@ -10,7 +10,7 @@
     "categories": ["Office", "Finance"],
     "webview": false,
     "command": "openbar",
-    "formats": ["deb", "rpm"]
+    "formats": ["deb", "rpm", "pkgbuild"]
   },
   "updates": {
     "publicKey": "a02RsNUjs3R+Dutl5itxgaAErsY9JDRnij90mtMWObI=",

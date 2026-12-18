@@ -20,6 +20,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"compress/flate"
 	"context"
 	"encoding/json"
@@ -512,7 +513,7 @@ func cmdBuild(args []string) error {
 			case "windows/amd64":
 				stageErrs[i] = stageWindows(r.dir, stageDir, ver)
 			case "linux/amd64":
-				stageErrs[i] = stageLinux(r.dir, stageDir, ver)
+				stageErrs[i] = stageLinux(r.dir, stageDir, ver, cmp.Or(cfg.Updates.GitHub, defaultRepo))
 			}
 		}(i, r)
 	}
@@ -599,9 +600,12 @@ func stageWindows(srcDir, stageDir, ver string) error {
 }
 
 // stageLinux copies the Debian and RPM packages under OpenBar's names, and
-// the archive, install.sh and the update files under the names mygo build
-// gave them: install.sh and the update manifest find the archive by those.
-func stageLinux(srcDir, stageDir, ver string) error {
+// the archive, install.sh, the PKGBUILD's icons and the update files under
+// the names mygo build gave them: install.sh and the update manifest find
+// the archive by those. The PKGBUILD names its sources as files beside it;
+// it is staged with them downloaded from the release instead, so that
+// makepkg -si works on the PKGBUILD alone.
+func stageLinux(srcDir, stageDir, ver, repo string) error {
 	entries, err := os.ReadDir(srcDir)
 	if err != nil {
 		return err
@@ -618,7 +622,21 @@ func stageLinux(srcDir, stageDir, ver string) error {
 			dst = fmt.Sprintf("OpenBar-v%s-linux-amd64.deb", ver)
 		case strings.HasSuffix(name, ".rpm"):
 			dst = fmt.Sprintf("OpenBar-v%s-linux-amd64.rpm", ver)
+		case name == "PKGBUILD":
+			raw, err := os.ReadFile(src)
+			if err != nil {
+				return err
+			}
+			pkg, err := pkgbuildFromRelease(string(raw), fmt.Sprintf("https://github.com/%s/releases/download/v%s/", repo, ver))
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(stageDir, name), []byte(pkg), 0o644); err != nil {
+				return err
+			}
+			continue
 		case name == "install.sh",
+			pkgIconRe.MatchString(name),
 			strings.HasSuffix(name, ".tar.gz"),
 			strings.HasSuffix(name, ".delta"),
 			strings.HasPrefix(name, "update-") && strings.HasSuffix(name, ".json"):
@@ -631,6 +649,31 @@ func stageLinux(srcDir, stageDir, ver string) error {
 		}
 	}
 	return nil
+}
+
+// pkgIconRe matches the icons the PKGBUILD installs, as openbar-256x256.png.
+var pkgIconRe = regexp.MustCompile(`^openbar-\d+x\d+\.png$`)
+
+// pkgbuildSourceRe matches the PKGBUILD's source array, of quoted names.
+var pkgbuildSourceRe = regexp.MustCompile(`(?m)^source=\(([^)]*)\)$`)
+
+// pkgbuildFromRelease points each source of the PKGBUILD, a file beside it,
+// at the release asset of the same name under base, keeping the file name
+// with makepkg's name::url form. The checksums stay as they are.
+func pkgbuildFromRelease(pkg, base string) (string, error) {
+	m := pkgbuildSourceRe.FindStringSubmatchIndex(pkg)
+	if m == nil {
+		return "", errors.New("PKGBUILD: no source=(...) line")
+	}
+	var out []string
+	for _, f := range strings.Fields(pkg[m[2]:m[3]]) {
+		name := strings.Trim(f, "'\"")
+		if name == "" || strings.Contains(name, "/") {
+			return "", fmt.Errorf("PKGBUILD: unexpected source %s", f)
+		}
+		out = append(out, "'"+name+"::"+base+name+"'")
+	}
+	return pkg[:m[2]] + strings.Join(out, " ") + pkg[m[3]:], nil
 }
 
 // buildWindowsZip puts OpenBar.exe, LICENSE, and licenses/ under OpenBar/
@@ -1062,6 +1105,8 @@ func contentTypeFor(p string) string {
 		return "application/x-rpm"
 	case ".sh":
 		return "text/x-shellscript"
+	case ".png":
+		return "image/png"
 	case ".json":
 		return "application/json"
 	default:
