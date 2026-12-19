@@ -245,8 +245,14 @@ func trueRange(m *Machine, handleNa bool) float64 {
 	return math.Max(b.H-b.L, math.Max(math.Abs(b.H-pc), math.Abs(b.L-pc)))
 }
 
-func pure(params []string, f func(a []cx) func(m *Machine) float64) *bfn {
+// pure is a builtin of numbers alone, folded to a constant when they are.
+// Its first required params must be given: math.abs(), typed with its
+// argument still to come, is an error, not a fold of nothing.
+func pure(params []string, required int, f func(a []cx) func(m *Machine) float64) *bfn {
 	return &bfn{params: params, pure: true, compile: func(c *compiler, a []cx, x *callX) (cx, error) {
+		if err := need(x, a, params, params[:required]...); err != nil {
+			return cx{}, err
+		}
 		for i, v := range a {
 			if given(v) && v.k != kFloat {
 				return cx{}, errAt(v.tok, "%s 的参数 %s 要是数值", x.fn, params[min(i, len(params)-1)])
@@ -257,7 +263,7 @@ func pure(params []string, f func(a []cx) func(m *Machine) float64) *bfn {
 }
 
 func math1(fn func(float64) float64) *bfn {
-	return pure([]string{"number"}, func(a []cx) func(m *Machine) float64 {
+	return pure([]string{"number"}, 1, func(a []cx) func(m *Machine) float64 {
 		return func(m *Machine) float64 { return fn(a[0].f(m)) }
 	})
 }
@@ -300,10 +306,10 @@ var v4Inputs = map[string]string{"study": "indicator", "iff": "iff", "security":
 
 func init() {
 	builtinFuncs = map[string]*bfn{
-		"na": pure([]string{"x"}, func(a []cx) func(m *Machine) float64 {
+		"na": pure([]string{"x"}, 1, func(a []cx) func(m *Machine) float64 {
 			return func(m *Machine) float64 { return boolF(math.IsNaN(a[0].f(m))) }
 		}),
-		"nz": pure([]string{"source", "replacement"}, func(a []cx) func(m *Machine) float64 {
+		"nz": pure([]string{"source", "replacement"}, 1, func(a []cx) func(m *Machine) float64 {
 			r := or(a[1], 0)
 			return func(m *Machine) float64 {
 				if v := a[0].f(m); !math.IsNaN(v) {
@@ -312,7 +318,7 @@ func init() {
 				return r.f(m)
 			}
 		}),
-		"iff": pure([]string{"condition", "then", "_else"}, func(a []cx) func(m *Machine) float64 {
+		"iff": pure([]string{"condition", "then", "_else"}, 3, func(a []cx) func(m *Machine) float64 {
 			return func(m *Machine) float64 {
 				if truth(a[0].f(m)) {
 					return a[1].f(m)
@@ -320,12 +326,12 @@ func init() {
 				return a[2].f(m)
 			}
 		}),
-		"int": pure([]string{"x"}, func(a []cx) func(m *Machine) float64 {
+		"int": pure([]string{"x"}, 1, func(a []cx) func(m *Machine) float64 {
 			return func(m *Machine) float64 { return math.Trunc(a[0].f(m)) }
 		}),
-		"float": pure([]string{"x"}, func(a []cx) func(m *Machine) float64 { return a[0].f }),
-		"color": pure([]string{"x"}, func(a []cx) func(m *Machine) float64 { return a[0].f }),
-		"bool": pure([]string{"x"}, func(a []cx) func(m *Machine) float64 {
+		"float": pure([]string{"x"}, 1, func(a []cx) func(m *Machine) float64 { return a[0].f }),
+		"color": pure([]string{"x"}, 1, func(a []cx) func(m *Machine) float64 { return a[0].f }),
+		"bool": pure([]string{"x"}, 1, func(a []cx) func(m *Machine) float64 {
 			return func(m *Machine) float64 { return boolF(truth(a[0].f(m))) }
 		}),
 		"fixnan": {params: []string{"source"}, compile: func(c *compiler, a []cx, x *callX) (cx, error) {
@@ -367,10 +373,10 @@ func init() {
 			}
 			return v
 		}),
-		"math.pow": pure([]string{"base", "exponent"}, func(a []cx) func(m *Machine) float64 {
+		"math.pow": pure([]string{"base", "exponent"}, 2, func(a []cx) func(m *Machine) float64 {
 			return func(m *Machine) float64 { return math.Pow(a[0].f(m), a[1].f(m)) }
 		}),
-		"math.round": pure([]string{"number", "precision"}, func(a []cx) func(m *Machine) float64 {
+		"math.round": pure([]string{"number", "precision"}, 1, func(a []cx) func(m *Machine) float64 {
 			if !given(a[1]) {
 				return func(m *Machine) float64 { return roundHalfUp(a[0].f(m)) }
 			}
@@ -827,7 +833,7 @@ func init() {
 		"str.upper": strFn(strings.ToUpper),
 		"str.lower": strFn(strings.ToLower),
 
-		"color.new": pure([]string{"color", "transp"}, func(a []cx) func(m *Machine) float64 {
+		"color.new": pure([]string{"color", "transp"}, 1, func(a []cx) func(m *Machine) float64 {
 			tr := or(a[1], 0)
 			return func(m *Machine) float64 {
 				r, g, b, _, ok := Unpack(a[0].f(m))
@@ -838,7 +844,7 @@ func init() {
 				return Pack(r, g, b, alphaOf(t))
 			}
 		}),
-		"color.rgb": pure([]string{"red", "green", "blue", "transp"}, func(a []cx) func(m *Machine) float64 {
+		"color.rgb": pure([]string{"red", "green", "blue", "transp"}, 3, func(a []cx) func(m *Machine) float64 {
 			tr := or(a[3], 0)
 			return func(m *Machine) float64 {
 				r, g, b, t := a[0].f(m), a[1].f(m), a[2].f(m), tr.f(m)
@@ -849,7 +855,7 @@ func init() {
 			}
 		}),
 		"color.r": channelFn(0), "color.g": channelFn(1), "color.b": channelFn(2), "color.t": channelFn(3),
-		"color.from_gradient": pure([]string{"value", "bottom_value", "top_value", "bottom_color", "top_color"}, func(a []cx) func(m *Machine) float64 {
+		"color.from_gradient": pure([]string{"value", "bottom_value", "top_value", "bottom_color", "top_color"}, 5, func(a []cx) func(m *Machine) float64 {
 			return func(m *Machine) float64 {
 				v, lo, hi := a[0].f(m), a[1].f(m), a[2].f(m)
 				r1, g1, b1, a1, ok1 := Unpack(a[3].f(m))
@@ -985,7 +991,7 @@ func channel(v float64) uint8 { return uint8(min(max(math.Round(v), 0), 255)) }
 func alphaOf(t float64) uint8 { return uint8(math.Round(255 * (1 - min(max(t, 0), 100)/100))) }
 
 func channelFn(k int) *bfn {
-	return pure([]string{"color"}, func(a []cx) func(m *Machine) float64 {
+	return pure([]string{"color"}, 1, func(a []cx) func(m *Machine) float64 {
 		return func(m *Machine) float64 {
 			r, g, b, al, ok := Unpack(a[0].f(m))
 			if !ok {

@@ -72,12 +72,7 @@ const (
 
 // probe is what the compiler makes of a script: unknown or refused names
 // are not supported; warnings that it skips something are skipped.
-func probe(src string) (st compatStatus) {
-	defer func() {
-		if recover() != nil { // a known name the compiler trips on without its arguments
-			st = compatYes
-		}
-	}()
+func probe(src string) compatStatus {
 	s, err := Compile(src)
 	if err != nil {
 		msg := err.Error()
