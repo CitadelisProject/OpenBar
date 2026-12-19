@@ -276,6 +276,12 @@ func (a *application) sortWatch(syms []string) {
 		return
 	}
 	value := func(sym string) (float64, bool) {
+		if s.Col == "ext" {
+			if e := a.watchExt.quotes[sym]; e.Base > 0 {
+				return e.Change(), true
+			}
+			return 0, false
+		}
 		q, ok := a.quotes[sym]
 		if !ok {
 			return 0, false

@@ -1259,6 +1259,7 @@ var en = map[string]string{
 	"打开自选列表":            "Open the watchlist",
 	"按%s排序":             "Sort by %s",
 	"涨跌%":               "Change %",
+	"盘前/后":              "Ext",
 	"收起商品详情":            "Hide the symbol details",
 	"展开商品详情":            "Show the symbol details",
 	"拖动调整商品详情的高度":       "Drag to resize the symbol details",

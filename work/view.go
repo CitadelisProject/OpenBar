@@ -1798,6 +1798,8 @@ func (a *application) quoteRow(t *ui.Theme, k palette, sym string, nums []shownC
 				cell(func() string { return quote.Get().pct }, 13, func() mygostyle.Color { return quote.Get().ink }).Style(mygostyle.FontWeight(500))
 			case "vol":
 				cell(func() string { return quote.Get().vol }, 13, func() mygostyle.Color { return t.TextMuted })
+			case "ext":
+				a.extCell(t, k, sym, n.w)
 			}
 		}
 		a.flagRibbon(k, sym, hovered)
@@ -1914,7 +1916,7 @@ func commas(s string) string {
 }
 
 // sortBy is how the watchlist's sections are sorted: by col ("sym", "last",
-// "chg", "pct"), high to low when desc; "" as dragged.
+// "chg", "pct", "ext", "vol"), high to low when desc; "" as dragged.
 type sortBy struct {
 	Col  string `json:",omitempty"`
 	Desc bool   `json:",omitempty"`

@@ -289,6 +289,17 @@ func USSession(t int64) Session {
 	return SessionRegular
 }
 
+// ExtSession is the extended session whose move a US stock shows at now: the
+// pre-market's from its start at 4:00 New York time on a weekday till the
+// close, else the last after-hours'.
+func ExtSession(now time.Time) Session {
+	n := now.In(newYork)
+	if wd := n.Weekday(); wd != time.Saturday && wd != time.Sunday && n.Hour() >= 4 && n.Hour() < 16 {
+		return SessionPre
+	}
+	return SessionPost
+}
+
 // IsUSStock is whether id is a stock or an ETF listed in New York.
 func IsUSStock(id string) bool { return strings.HasPrefix(id, "US:") }
 
