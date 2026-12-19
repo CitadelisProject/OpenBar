@@ -503,11 +503,12 @@ func (p *parser) blockExpr(level int) (expr, error) {
 			} else if p.atReassign() {
 				// "a" => x := 1, as TradingView takes it: the arm's one line
 				// a reassignment.
-				s, err := p.stmt(level + 1)
+				name, op := p.next(), p.next()
+				x, err := p.valueExpr(level + 1)
 				if err != nil {
 					return nil, err
 				}
-				c.body = []stmt{s}
+				c.body = []stmt{&assignS{t: name, name: name.text, op: op.text, x: x}}
 			} else {
 				x, err := p.valueExpr(level + 1)
 				if err != nil {
