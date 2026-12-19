@@ -911,6 +911,11 @@ func (a *application) refreshPreview(f *sharedFeed, bars []market.Bar, sym, iv s
 	if len(bars) == 0 {
 		return
 	}
+	a.each(f, func() {
+		if a.feedPage != nil && revisedKlines(a.feedPage.bars, bars) { // the cached are of another adjustment
+			a.feedPage.bars = nil
+		}
+	})
 	a.receiveBars(f, bars, true)
 	f.preview = false
 	a.each(f, func() {

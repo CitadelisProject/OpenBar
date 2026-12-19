@@ -385,7 +385,9 @@ func (f *cachedBarFeed) klines(ctx context.Context, symbol, interval string, end
 				}
 				return got, nil
 			}
-			probe, err := f.Feed.Klines(ctx, symbol, interval, 0, 2)
+			// The newest bars, a closed one the cache has among them to tell
+			// the feed has not adjusted its history since.
+			probe, err := f.Feed.Klines(ctx, symbol, interval, 0, 3)
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
@@ -395,8 +397,9 @@ func (f *cachedBarFeed) klines(ctx context.Context, symbol, interval string, end
 				}
 				return cached, nil
 			}
-			if len(probe) == 2 && (probe[0].T == cached[len(cached)-1].T || probe[1].T == cached[len(cached)-1].T) && validCacheBars(probe) {
-				f.save(file, key, probe, 0, 2)
+			last := cached[len(cached)-1].T
+			if len(probe) == 3 && (probe[1].T == last || probe[2].T == last) && validCacheBars(probe) && !revisedKlines(snapshot.Bars, probe) {
+				f.save(file, key, probe, 0, 3)
 				merged, _ := mergeKlines(snapshot.Bars, probe)
 				return slices.Clone(merged[len(merged)-min(limit, len(merged)):]), nil
 			}
@@ -454,7 +457,7 @@ func (f *cachedBarFeed) save(file string, key klineCacheKey, got []market.Bar, e
 	}
 	c.disk.Unlock()
 	snapshot, ok := c.readLocked(file, key, false)
-	if !ok {
+	if !ok || revisedKlines(snapshot.Bars, got) {
 		snapshot = klineSnapshot{Version: klineCacheVersion, Key: key}
 	}
 	snapshot.Bars, _ = mergeKlines(snapshot.Bars, got)
@@ -544,6 +547,23 @@ func (c *klineCache) writeLocked(file string, snapshot klineSnapshot, data []byt
 		return snapshot, true
 	}
 	return snapshot, false
+}
+
+// revisedKlines is whether got prices a bar old has closed, every one but
+// its last, otherwise: the feed has adjusted its history since, as 前复权
+// does after a dividend and a split does, and old no longer goes with it.
+func revisedKlines(old, got []market.Bar) bool {
+	if len(old) < 2 {
+		return false
+	}
+	closed := old[:len(old)-1]
+	for _, b := range got {
+		i := sort.Search(len(closed), func(i int) bool { return closed[i].T >= b.T })
+		if i < len(closed) && closed[i].T == b.T && (closed[i].O != b.O || closed[i].H != b.H || closed[i].L != b.L || closed[i].C != b.C) {
+			return true
+		}
+	}
+	return false
 }
 
 func mergeKlines(old, got []market.Bar) ([]market.Bar, bool) {
