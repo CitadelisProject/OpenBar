@@ -380,7 +380,7 @@ func (f *cachedBarFeed) klines(ctx context.Context, symbol, interval string, end
 				}
 				if len(got) == limit && validCacheBars(got) && got[0].T <= cached[len(cached)-1].T && got[len(got)-1].T >= cached[len(cached)-1].T {
 					f.save(file, key, got, 0, limit)
-					merged, _ := mergeKlines(snapshot.Bars, got)
+					merged := mergeKlines(snapshot.Bars, got)
 					return slices.Clone(merged[len(merged)-min(limit, len(merged)):]), nil
 				}
 				return got, nil
@@ -400,7 +400,7 @@ func (f *cachedBarFeed) klines(ctx context.Context, symbol, interval string, end
 			last := cached[len(cached)-1].T
 			if len(probe) == 3 && (probe[1].T == last || probe[2].T == last) && validCacheBars(probe) && !revisedKlines(snapshot.Bars, probe) {
 				f.save(file, key, probe, 0, 3)
-				merged, _ := mergeKlines(snapshot.Bars, probe)
+				merged := mergeKlines(snapshot.Bars, probe)
 				return slices.Clone(merged[len(merged)-min(limit, len(merged)):]), nil
 			}
 		}
@@ -460,7 +460,7 @@ func (f *cachedBarFeed) save(file string, key klineCacheKey, got []market.Bar, e
 	if !ok || revisedKlines(snapshot.Bars, got) {
 		snapshot = klineSnapshot{Version: klineCacheVersion, Key: key}
 	}
-	snapshot.Bars, _ = mergeKlines(snapshot.Bars, got)
+	snapshot.Bars = mergeKlines(snapshot.Bars, got)
 	if len(got) == limit {
 		to := end
 		if end == 0 {
@@ -566,27 +566,20 @@ func revisedKlines(old, got []market.Bar) bool {
 	return false
 }
 
-func mergeKlines(old, got []market.Bar) ([]market.Bar, bool) {
-	if len(old) == 0 {
-		return slices.Clone(got), false
-	}
+func mergeKlines(old, got []market.Bar) []market.Bar {
 	byTime := make(map[int64]market.Bar, len(old)+len(got))
 	for _, bar := range old {
 		byTime[bar.T] = bar
 	}
-	changed := false
 	for _, bar := range got {
-		if prior, ok := byTime[bar.T]; !ok || prior != bar {
-			changed = changed || ok
-			byTime[bar.T] = bar
-		}
+		byTime[bar.T] = bar
 	}
 	out := make([]market.Bar, 0, len(byTime))
 	for _, bar := range byTime {
 		out = append(out, bar)
 	}
 	slices.SortFunc(out, func(a, b market.Bar) int { return cmp.Compare(a.T, b.T) })
-	return out, changed
+	return out
 }
 
 func atomicKlineWrite(file string, data []byte) error {
