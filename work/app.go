@@ -1261,17 +1261,23 @@ func (a *application) foundFor(query string) *foundCache {
 		if in, ok := market.B3Share(q); ok { // a B3 ticker: petr4
 			local = slices.Concat(local, []market.Instrument{in})
 		}
+		if in, ok := market.EuShare(q); ok { // a European ticker: sap.de, XETR:SAP
+			in.Alias = q // found by the ticker as it was written
+			local = slices.Concat(local, []market.Instrument{in})
+		}
 		hits := searchAll(q, pairs, slices.Concat(local, a.oandaList, a.bqList, a.nse.list), a.stocksFor(q), a.zhFound[q], math.MaxInt)
 		*f = foundCache{done: true, q: q, gen: a.searchGen, hits: hits, groups: groupHits(hits, a.oandaKinds, a.bqKinds)}
 	}
 	return f
 }
 
-// stocksFor is the US stocks the search looks through: Nasdaq's list, or
-// until it is in, the popular ones and what Yahoo found for q.
+// stocksFor is the stocks the search looks through: Nasdaq's list, or
+// until it is in, the popular ones and what Yahoo found for q; and the
+// European shares and funds Yahoo found for q.
 func (a *application) stocksFor(q string) []market.Instrument {
 	if a.us.list != nil {
-		return a.us.list
+		eu := slices.DeleteFunc(slices.Clone(a.usFound[q]), func(in market.Instrument) bool { return !market.IsEurope(in.ID) })
+		return slices.Concat(a.us.list, eu)
 	}
 	return market.WithPopular(slices.Clone(a.usFound[q]))
 }
@@ -1506,11 +1512,13 @@ func (a *application) loadBiquote() {
 	})
 }
 
-// searchUS asks Yahoo for the US stocks query names, a moment after the
-// typing stops, while Nasdaq's list is not in. Answers are kept by query.
+// searchUS asks Yahoo for the US stocks and the European shares query
+// names, a moment after the typing stops, while Nasdaq's list is not in, or
+// once it is, for a query nothing on the computer finds (nestle, adyen).
+// Answers are kept by query.
 func (a *application) searchUS(query string) {
 	q := strings.TrimSpace(query)
-	if q == "" || a.us.list != nil || a.usFound[q] != nil || a.usAsking == q {
+	if q == "" || a.usFound[q] != nil || a.usAsking == q || a.us.list != nil && len(a.findings(q, 1)) > 0 {
 		return
 	}
 	a.usAsking = q
@@ -1665,7 +1673,7 @@ var popularByID = func() map[string]market.Instrument {
 // localMarkets are the markets the search finds without asking anyone,
 // beside the pairs and the stocks: the futures, the currency pairs and the
 // indices, by code and by Chinese name.
-var localMarkets = slices.Concat(market.Futures, market.CnFutures, market.Forex, market.Indices)
+var localMarkets = slices.Concat(market.Futures, market.CnFutures, market.Forex, market.Indices, market.Europe)
 
 // feedOf is where sym's bars come from: Yahoo for CME futures, US, Korean
 // and Japanese stocks, the VIX, the Nikkei 225 and currency pairs, Eastmoney for A shares and Hong
@@ -2193,8 +2201,8 @@ func (a *application) perpKind(sym string) string {
 	return lang.T("永续")
 }
 
-// venue is where sym trades, and how late its prices are, for the legend:
-// 上交所, 港交所, Cboe · 晚 15 分钟.
+// venue is where sym trades, what in, and how late its prices are, for the
+// legend: 上交所, 港交所, Cboe · 晚 15 分钟, Xetra · EUR · 晚 15 分钟.
 func venue(sym string) string {
 	if market.IsOanda(sym) {
 		return "Oanda"
@@ -2216,6 +2224,9 @@ func venue(sym string) string {
 		where = "CME"
 	case in.Future && in.Venue != "":
 		where = lang.T(in.Venue)
+	}
+	if in.Currency != "" {
+		where += " · " + in.Currency
 	}
 	if in.Delay > 0 {
 		return lang.F("%s · 晚 %d 分钟", where, int(in.Delay.Minutes()))

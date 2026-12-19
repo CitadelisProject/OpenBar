@@ -84,10 +84,12 @@ func sectionLabel(key string) string {
 	return key
 }
 
-var searchVenues = []struct {
+type searchVenue struct {
 	option
 	kinds string
-}{
+}
+
+var searchVenues = slices.Concat([]searchVenue{
 	{option{"Binance", "Binance"}, "crypto perp"},
 	{option{"Bybit", "Bybit"}, "crypto perp"},
 	{option{"MEXC", "MEXC"}, "crypto perp"},
@@ -110,8 +112,19 @@ var searchVenues = []struct {
 	{option{"TSE", "东京证券交易所"}, "jp"},
 	{option{"NSE", "印度国家证券交易所"}, "in"},
 	{option{"BMFBOVESPA", "B3"}, "br"},
+}, europeVenues(), []searchVenue{
 	{option{"Oanda", "Oanda"}, "oanda"},
 	{option{"Biquote", "Biquote"}, "bq"},
+})
+
+// europeVenues are Europe's exchanges, as the filter offers them: London's
+// under 英股, the others under 欧股.
+func europeVenues() []searchVenue {
+	var out []searchVenue
+	for _, v := range market.EuropeVenues() {
+		out = append(out, searchVenue{option{v.Prefix, v.Name}, v.Section})
+	}
+	return out
 }
 
 func symbolExchange(sym string) string {

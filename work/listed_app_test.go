@@ -150,8 +150,8 @@ func TestSearchFindsListed(t *testing.T) {
 		{"欧元", nil, []string{"FX:EURUSD", "FX:EURJPY", "FX:EURGBP", "FX:EURCHF", "FX:EURAUD"}},
 		{"oymy", nil, []string{"FX:EURUSD"}},
 		{"rmb", nil, []string{"FX:USDCNH", "FX:USDCNY"}},
-		{"spx", nil, []string{"TVC:SPX"}},
-		{"s&p", nil, []string{"TVC:SPX"}},
+		{"spx", nil, []string{"TVC:SPX", "LSE:CSPX"}}, // and the UCITS fund holding it in its code
+		{"s&p", nil, []string{"TVC:SPX", "XETR:SXR8", "LSE:CSPX", "LSE:VUAA"}}, // the index, then the S&P 500 UCITS ETFs
 		{"sp500", nil, []string{"TVC:SPX"}},
 		{"nasdaq", nil, []string{"TVC:IXIC"}},
 		{"dow", nil, []string{"TVC:DJI"}},
@@ -161,7 +161,7 @@ func TestSearchFindsListed(t *testing.T) {
 		{"dxy", nil, []string{"TVC:DXY"}},
 		{"美元指数", nil, []string{"TVC:DXY"}},
 		{"ukx", nil, []string{"TVC:UKX"}},
-		{"ftse", nil, []string{"TVC:UKX"}},
+		{"ftse", nil, []string{"TVC:UKX", "XETR:VWCE", "LSE:VWRL", "MIL:VWCE"}}, // the index, then the FTSE All-World UCITS ETFs
 		{"ibov", nil, []string{"BMFBOVESPA:IBOV"}},
 	} {
 		if got := ids(c.q, c.found); !slices.Equal(got, c.want) {
