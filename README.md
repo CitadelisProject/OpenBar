@@ -67,6 +67,7 @@ OpenBar combines **11 global asset classes** in one instant symbol search (<kbd>
 | **Korea KOSPI & VIX** | `KRX:000660`, `CBOE:VIX` | Yahoo Finance | KOSPI 20-min delayed, Cboe VIX 15-min delayed |
 | **Japan Stocks & Nikkei 225** | `TSE:7203`, `TSE:130A`, `TVC:NI225` | Yahoo Finance + Eastmoney search | Tokyo Stock Exchange 20-min delayed, Nikkei 225 30-min delayed; found by Chinese name (`丰田`) or code (`7203`) |
 | **European Stocks & UCITS ETFs** | `EURONEXT:MC`, `XAMS:ASML`, `XETR:SAP`, `XETR:VWCE`, `LSE:CSPX`, `SIX:NESN`, `MIL:RACE`, `BME:SAN` | Yahoo Finance | Euronext (Paris `EURONEXT:` ↔ `.PA`, Amsterdam `XAMS:` ↔ `.AS`, Brussels `XBRU:` ↔ `.BR`, Lisbon `XLIS:` ↔ `.LS`), Xetra `XETR:` ↔ `.DE`, LSE `LSE:` ↔ `.L`, SIX `SIX:` ↔ `.SW`, Borsa Italiana `MIL:` ↔ `.MI`, BME `BME:` ↔ `.MC`; 15-min delayed, each on its own clock (9:00–17:30, London and Lisbon 8:00–16:30) with its currency (EUR, GBX/GBP/USD, CHF) in the legend; find them by name (`nestle`, `vwce`) or by Yahoo ticker (`SAP.DE`, `CSPX.L`) |
+| **Exness CFDs** | `EXNESS:XAUUSD`, `EXNESS:EURUSD`, `EXNESS:BTCUSD` | Your Exness account through the Exness Trader API 1.0.2 | Candles from 1 second (`S1`/`S5`/`S15`) up; live bid ticks over a signed WebSocket; set up the account in the Exchange API dialog |
 
 <details>
 <summary>Expand data source notes, proxy handling, and local storage paths</summary>
@@ -264,7 +265,7 @@ Place `.pine` files in `%APPDATA%\OpenBar\indicators` (Windows), `~/Library/Appl
 
 ## Known Limitations
 
-- **Trading scope**: The exchange trading window supports Binance, OKX, and Bitget spot and USDT perpetual accounts. Other market feeds remain charting-only. Bar Replay paper trading and Pine backtests remain local simulations.
+- **Trading scope**: The exchange trading window supports Binance, OKX, and Bitget spot and USDT perpetual accounts, and Exness CFD accounts through the Exness Trader API 1.0.2 (Ed25519-signed; positions, pending and stop orders, SL/TP, close and partial close). Other market feeds remain charting-only. Bar Replay paper trading and Pine backtests remain local simulations.
 - **Feed delays & caps**: CME futures are 10-min delayed, Korean KOSPI and Tokyo stocks 20-min delayed, Cboe VIX and Europe's exchanges 15-min and the Nikkei 225 30-min delayed. Yahoo's Tokyo minutes start a few minutes after the 9:00 open. Forex comes from Yahoo without volume and covers up to 730 daily bars. China/HK intraday history depth is bounded by Eastmoney (~1.5 months) or Tencent failover windows (320–800 bars / 5 HK trading days).
 - **Platform coverage**: Prebuilt macOS releases target Apple Silicon (arm64) only; Intel Macs are not packaged. Linux releases are x64 only and need GTK 4.14 or later; text is laid out with the system font, so with wide fonts such as DejaVu Sans a few labels end in an ellipsis.
 

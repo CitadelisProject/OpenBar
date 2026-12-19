@@ -75,6 +75,8 @@ func sectionLabel(key string) string {
 		return "Oanda"
 	case "bq":
 		return "Biquote"
+	case "exness":
+		return "Exness"
 	}
 	for _, list := range [][]watchSection{sections, oandaSections, bqSections} {
 		if i := slices.IndexFunc(list, func(s watchSection) bool { return s.key == key }); i >= 0 {
@@ -115,6 +117,7 @@ var searchVenues = slices.Concat([]searchVenue{
 }, europeVenues(), []searchVenue{
 	{option{"Oanda", "Oanda"}, "oanda"},
 	{option{"Biquote", "Biquote"}, "bq"},
+	{option{"Exness", "Exness"}, "exness"},
 })
 
 // europeVenues are Europe's exchanges, as the filter offers them: London's
@@ -130,6 +133,9 @@ func europeVenues() []searchVenue {
 func symbolExchange(sym string) string {
 	if market.IsOanda(sym) {
 		return "Oanda"
+	}
+	if market.IsExness(sym) {
+		return "Exness"
 	}
 	if market.IsBiquote(sym) {
 		return "Biquote"

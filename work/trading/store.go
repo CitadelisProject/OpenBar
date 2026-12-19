@@ -21,6 +21,7 @@ type storedConfig struct {
 	APIKey, Secret, Passphrase string `json:",omitempty"`
 	Vault                      string `json:",omitempty"`
 	Demo                       bool
+	Gateway, AccountID         string `json:",omitempty"`
 }
 
 // credentials are an account's keys as one credential store entry holds them.
@@ -66,7 +67,7 @@ func LoadConfigs(path string, vault secret.Store) ([]Config, error) {
 	var out []Config
 	inline := false
 	for _, r := range records {
-		cfg := Config{ID: r.ID, Name: r.Name, Default: r.Default, Exchange: r.Exchange, Market: r.Market, AccountMode: r.AccountMode, APIKey: r.APIKey, Secret: r.Secret, Passphrase: r.Passphrase, Demo: r.Demo}
+		cfg := Config{ID: r.ID, Name: r.Name, Default: r.Default, Exchange: r.Exchange, Market: r.Market, AccountMode: r.AccountMode, APIKey: r.APIKey, Secret: r.Secret, Passphrase: r.Passphrase, Demo: r.Demo, Gateway: r.Gateway, AccountID: r.AccountID}
 		if r.Vault != "" {
 			if vault == nil {
 				return nil, errors.New("Exchange credentials are in a system credential store this machine cannot open")
@@ -132,7 +133,7 @@ func SaveConfigs(path string, configs []Config, vault secret.Store) error {
 		if e := c.Validate(); e != nil {
 			return e
 		}
-		r := storedConfig{ID: c.ID, Name: c.Name, Default: c.Default, Exchange: c.Exchange, Market: c.Market, AccountMode: c.AccountMode, APIKey: c.APIKey, Secret: c.Secret, Passphrase: c.Passphrase, Demo: c.Demo}
+		r := storedConfig{ID: c.ID, Name: c.Name, Default: c.Default, Exchange: c.Exchange, Market: c.Market, AccountMode: c.AccountMode, APIKey: c.APIKey, Secret: c.Secret, Passphrase: c.Passphrase, Demo: c.Demo, Gateway: c.Gateway, AccountID: c.AccountID}
 		if vault != nil && (c.APIKey != "" || c.Secret != "" || c.Passphrase != "") {
 			raw, _ := json.Marshal(credentials{c.APIKey, c.Secret, c.Passphrase})
 			if vault.Set(vaultKey(c), string(raw)) == nil {

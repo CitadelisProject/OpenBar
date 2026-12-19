@@ -1505,6 +1505,12 @@ func (a *application) realStopDialog(t *ui.Theme, k palette) {
 }
 
 func (a *application) realQuote() string {
+	if a.realTrade.Config.Exchange == trading.Exness { // the account's currency
+		if b := a.realTrade.Balances; len(b) > 0 {
+			return b[0].Asset
+		}
+		return "USD"
+	}
 	s := a.realTrade.Symbol
 	for _, quote := range []string{"USDT", "USDC", "FDUSD", "BTC", "ETH", "BNB", "EUR", "TRY"} {
 		if strings.HasSuffix(strings.TrimSuffix(s, "-SWAP"), quote) {

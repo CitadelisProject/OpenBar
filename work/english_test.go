@@ -113,6 +113,12 @@ func TestEnglishShowsNoChinese(t *testing.T) {
 	// strategy tester and the auto-trade dialog.
 	a.openTrading()
 	look("exchange API")
+	a.chooseTradingProfileByTab(trading.Exness, trading.Perpetual, false)
+	look("exchange API Exness")
+	a.trading.Tab = "place"
+	a.trading.Kind = "stop"
+	look("exchange API Exness order")
+	a.trading.Tab = "config"
 	a.closeTrading()
 
 	// Sharing the chart, its market's news in each state, the calendar.

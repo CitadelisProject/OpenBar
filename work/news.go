@@ -118,6 +118,9 @@ func (a *application) newsQuery(sym string) string {
 	if trimmed := strings.TrimLeft(base, "0123456789"); trimmed != "" {
 		base = trimmed
 	}
+	if code, ok := strings.CutPrefix(sym, "EXNESS:"); ok {
+		return code
+	}
 	if base == "" || market.IsOanda(sym) {
 		return market.Code(sym)
 	}

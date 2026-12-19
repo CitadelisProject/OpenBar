@@ -132,12 +132,18 @@ type application struct {
 	oandaGen     int // grows when the account changes; a load from before it is dropped
 	oandaFailed  time.Time
 	oandaFetch   func(context.Context) ([]byte, error)
-	bqList       []market.Instrument // biquote's markets, quoted in the last week
-	bqByID       map[string]int      // where in bqList each ID is
-	bqKinds      map[string]string   // each of them's section in the search: bq_forex…
-	bqLoading    bool
-	bqFailed     time.Time // when the list last did not come
-	bqFetch      func(context.Context) ([]byte, error)
+	// exnessList are the instruments the Exness trading account may trade,
+	// read with its API key: see exness_feed.go.
+	exnessList    []market.Instrument
+	exnessByID    map[string]int
+	exnessLoading bool
+	exnessGen     int                 // grows as the account changes; a load from before it is dropped
+	bqList        []market.Instrument // biquote's markets, quoted in the last week
+	bqByID        map[string]int      // where in bqList each ID is
+	bqKinds       map[string]string   // each of them's section in the search: bq_forex…
+	bqLoading     bool
+	bqFailed      time.Time // when the list last did not come
+	bqFetch       func(context.Context) ([]byte, error)
 	// The search's instrument lists, cached on disk so it works before they
 	// come. The fetchers are fields so it can be tested without a network.
 	allFetch, perpFetch, othersFetch func(context.Context) ([]market.Ticker, error)
@@ -485,6 +491,7 @@ func (a *application) start() {
 	a.loadStocks()
 	a.loadOanda()
 	a.loadBiquote()
+	a.loadExness()
 	a.loadIcons(false)
 	a.spawn(a.syncClock)
 	a.watchUpdates()
@@ -1261,7 +1268,7 @@ func (a *application) foundFor(query string) *foundCache {
 	if !f.done || f.q != q || f.gen != a.searchGen || !slices.Equal(f.watch, watch) {
 		pairs := slices.Concat(a.all, a.perps, a.others)
 		if q == "" {
-			hits := browseHits(pairs, watch, a.oandaList, a.bqList)
+			hits := browseHits(pairs, watch, a.oandaList, a.bqList, a.exnessList)
 			*f = foundCache{done: true, gen: a.searchGen, watch: slices.Clone(watch), hits: hits, groups: groupHits(hits, a.oandaKinds, a.bqKinds)}
 			return f
 		}
@@ -1276,7 +1283,7 @@ func (a *application) foundFor(query string) *foundCache {
 			in.Alias = q // found by the ticker as it was written
 			local = slices.Concat(local, []market.Instrument{in})
 		}
-		hits := searchAll(q, pairs, slices.Concat(local, a.oandaList, a.bqList, a.nse.list), a.stocksFor(q), a.zhFound[q], math.MaxInt)
+		hits := searchAll(q, pairs, slices.Concat(local, a.oandaList, a.bqList, a.exnessList, a.nse.list), a.stocksFor(q), a.zhFound[q], math.MaxInt)
 		*f = foundCache{done: true, q: q, gen: a.searchGen, hits: hits, groups: groupHits(hits, a.oandaKinds, a.bqKinds)}
 	}
 	return f
@@ -1716,15 +1723,21 @@ func (a *application) feedOf(sym string) market.Feed {
 		return a.oanda
 	case market.IsBiquote(sym):
 		return a.bq
+	case market.IsExness(sym):
+		return a.exnessFeed()
 	}
 	ex, _ := market.ExchangeOf(sym)
 	return ex.Feed(a.bin.HTTP, sym)
 }
 
 // hasSeconds is whether sym's feed has bars of seconds: Binance's spot
-// pairs, and China's futures once a 快期 account opens Shinnytech's (TqSdk)
-// to them, which sends bars of any number of seconds (#113).
+// pairs, China's futures once a 快期 account opens Shinnytech's (TqSdk)
+// to them, which sends bars of any number of seconds (#113), and Exness's
+// markets, whose candles start at S1, S5 and S15 (#112).
 func (a *application) hasSeconds(sym string) bool {
+	if market.IsExness(sym) {
+		return true
+	}
 	switch f := a.feedOf(sym).(type) {
 	case market.Binance:
 		return true
@@ -1792,6 +1805,8 @@ func byFeed(names []string) (groups [][]string) {
 			return "oanda"
 		case market.IsBiquote(n):
 			return "biquote"
+		case market.IsExness(n):
+			return "exness"
 		}
 		ex, _ := market.ExchangeOf(n)
 		if market.IsPerp(n) {
@@ -1807,7 +1822,7 @@ func byFeed(names []string) (groups [][]string) {
 	for _, ex := range market.Exchanges {
 		order = append(order, ex.Name, ex.Name+".P")
 	}
-	for _, s := range append(order, "yahoo", "east", "cnfuture", "oanda", "biquote") {
+	for _, s := range append(order, "yahoo", "east", "cnfuture", "oanda", "biquote", "exness") {
 		if g := by[s]; len(g) > 0 {
 			groups = append(groups, g)
 		}
@@ -2091,6 +2106,9 @@ func (a *application) names(sym string) (base, quote string) {
 	if in, ok := market.InstrumentOf(sym); ok {
 		return in.Code, ""
 	}
+	if code, ok := strings.CutPrefix(sym, "EXNESS:"); ok { // the account's own code: XAUUSD, XAUUSDm
+		return code, ""
+	}
 	return splitPair(market.Code(sym)) // a perpetual: as its pair
 }
 
@@ -2133,6 +2151,9 @@ func (a *application) tick(sym string) float64 {
 	if i, ok := a.oandaByID[sym]; ok && a.oandaList[i].Tick > 0 {
 		return a.oandaList[i].Tick
 	}
+	if i, ok := a.exnessByID[sym]; ok && a.exnessList[i].Tick > 0 {
+		return a.exnessList[i].Tick
+	}
 	if i, ok := a.bqByID[sym]; ok && a.bqList[i].Tick > 0 {
 		return a.bqList[i].Tick // the search knows its markets' steps before they are opened
 	}
@@ -2147,6 +2168,12 @@ func (a *application) after(sym string) string {
 	_, quote := a.names(sym)
 	if market.IsPerp(sym) {
 		return suffix(quote) + " " + a.perpKind(sym)
+	}
+	if market.IsExness(sym) { // what the account calls it
+		if s, ok := a.infos[sym]; ok && s.Desc != "" {
+			return " " + s.Desc
+		}
+		return ""
 	}
 	if market.IsOanda(sym) { // what it is, as OANDA names it: "Gold/USD"
 		if s, ok := a.infos[sym]; ok && s.Desc != "" {
@@ -2236,6 +2263,9 @@ func (a *application) venue(sym string) string {
 	if market.IsOanda(sym) {
 		return "Oanda"
 	}
+	if market.IsExness(sym) {
+		return "Exness"
+	}
 	if market.IsBiquote(sym) {
 		return "Biquote"
 	}
@@ -2269,6 +2299,9 @@ func (a *application) venue(sym string) string {
 func exchangeTag(sym string) string {
 	if market.IsOanda(sym) {
 		return "Oanda"
+	}
+	if market.IsExness(sym) {
+		return "Exness"
 	}
 	if market.IsBiquote(sym) {
 		return "Biquote"
