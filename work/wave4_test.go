@@ -574,18 +574,18 @@ func TestBarReplay(t *testing.T) {
 		t.Fatal("MA out of the replay")
 	}
 
-	// Another bar size ends a replay.
+	// Another bar size keeps the replay, to cut its bars once they come.
 	click(t, tt, "回放")
 	tt.MoveTo(testPoint(barX(a, n-50), y))
 	tt.Frame()
 	tt.ClickAt(testPoint(barX(a, n-50), y))
 	tt.Frame()
 	if !r.active {
-		t.Fatal("no replay to end")
+		t.Fatal("no replay to keep")
 	}
 	pickInterval(t, tt, "4小时")
-	if a.interval != "4h" || r.active || r.picking || r.full != nil {
-		t.Fatalf("on 4h: replay %+v", r.active)
+	if a.interval != "4h" || !r.active || !r.restoring() || r.picking || len(a.bars) != 0 {
+		t.Fatalf("on 4h: replay %v, restoring %v, %d bars", r.active, r.restoring(), len(a.bars))
 	}
 }
 

@@ -100,7 +100,7 @@ func (r *replayState) atStart() bool {
 func (a *application) setReplayStep(key string) {
 	r := &a.replay
 	r.stepMenu, r.playing = false, false
-	if key == r.step && (key == "" || r.subbed() || r.stepping) {
+	if r.restoring() || key == r.step && (key == "" || r.subbed() || r.stepping) {
 		return
 	}
 	a.leaveSubSteps()

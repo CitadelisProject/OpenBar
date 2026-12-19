@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -48,14 +49,29 @@ type replayState struct {
 	// bars from the cut's on, once they came, subCut the newest shown.
 	// stepping while they are asked for; stepGen tells the answer for the
 	// asking now from an older one.
-	step      string
-	sub       []market.Bar
-	subCut    int
-	stepping  bool
-	stepGen   int
-	stepMenu  bool
-	pendingAt int64 // replay timestamp to restore after a timeframe change
+	step     string
+	sub      []market.Bar
+	subCut   int
+	stepping bool
+	stepGen  int
+	stepMenu bool
+	// pending, while the bars of a timeframe switched to are on their way,
+	// is where the replay had got to, to cut them there once they come.
+	pending *replayPending
 }
+
+// replayPending is a replay carried to another timeframe: the time it had
+// got to, and the bars it stepped by, to form the new bar that time falls
+// inside of.
+type replayPending struct {
+	at   int64        // the end of the newest bar shown, exclusive
+	bars []market.Bar // the bars it stepped by, those after at too
+	step string       // their size
+}
+
+// restoring is whether the replay waits for the bars of a timeframe
+// switched to; it shows none and steps nowhere meanwhile.
+func (r *replayState) restoring() bool { return r.pending != nil }
 
 // replayRate is the replay's bars a second, as last picked.
 func (a *application) replayRate() float64 {
@@ -79,7 +95,7 @@ func (c *cell) live() []market.Bar {
 func (a *application) startPicking() {
 	defer func() { a.cell.repaintData(); a.publishUI() }()
 	r := &a.replay
-	if len(a.live()) < 2 {
+	if len(a.live()) < 2 || r.restoring() {
 		return
 	}
 	a.clearRuler()
@@ -136,30 +152,138 @@ func (a *application) cutAt(i int) {
 	}
 }
 
-// restoreReplay cuts the newly loaded timeframe bars at r.pendingAt after a
-// timeframe change so the replay stays at the same point in time.
+// carriedReplay is the replay kept on switching to bars of iv: its paper
+// account, its step while still smaller than iv, and where it had got to.
+func (a *application) carriedReplay(iv string) replayState {
+	r := &a.replay
+	p := r.pending
+	if p == nil {
+		p = &replayPending{at: a.replayEndAt(), bars: r.full, step: a.interval}
+		if r.subbed() { // the chart's bars up to the smaller ones
+			first := sort.Search(len(r.full), func(i int) bool { return r.full[i].T >= r.sub[0].T })
+			p.bars, p.step = append(slices.Clone(r.full[:first]), r.sub...), r.step
+		}
+		if p.step == intradayKey {
+			p.step = "1m"
+		}
+	}
+	step := r.step
+	s, ok := intervalOf(step)
+	if to, _ := intervalOf(iv); !ok || s.ms >= to.ms {
+		step = ""
+	}
+	return replayState{active: true, sim: r.sim, step: step, stepGen: r.stepGen + 1, pending: p}
+}
+
+// replayHistoryBars is how far back, in bars, the replay asks for a
+// timeframe switched to, page by page, to reach where it had got to.
+const replayHistoryBars = 20 * fullPageBars
+
+// resumeReplay takes the bars just come for a timeframe switched to as the
+// replay's, to cut where it had got to.
+func (a *application) resumeReplay() {
+	if a.replay.restoring() {
+		a.replay.full, a.bars = a.bars, nil
+		a.restoreReplay()
+	}
+}
+
+// restoreReplay cuts the bars of a timeframe switched to where the replay
+// had got to, once they reach back that far, asking for the pages before
+// them till they do. The bar that time falls inside forms from the bars
+// stepped by before, as far as they had gone, stepping on by them; with
+// none smaller to form it, the cut is the bar before. A market whose bars
+// do not reach back ends the replay and says so.
 func (a *application) restoreReplay() {
 	r := &a.replay
-	if !r.active || r.pendingAt <= 0 || len(r.full) == 0 {
+	p := r.pending
+	if !r.restoring() || len(r.full) == 0 || a.older {
 		return
 	}
-	at := r.pendingAt
-	r.pendingAt = 0
-	if len(r.full) < 2 {
+	i := sort.Search(len(r.full), func(i int) bool { return r.full[i].T >= p.at }) - 1
+	var sub []market.Bar
+	subCut := 0
+	if i >= 0 {
+		next := int64(math.MaxInt64)
+		if i+1 < len(r.full) {
+			next = r.full[i+1].T
+		}
+		from := sort.Search(len(p.bars), func(j int) bool { return p.bars[j].T >= r.full[i].T })
+		after := sort.Search(len(p.bars), func(j int) bool { return p.bars[j].T >= p.at })
+		s, ok := intervalOf(p.step)
+		finer := ok && s.ms < a.intervalMs()
+		switch {
+		case after == len(p.bars) || p.bars[after].T >= next: // bar i had ended
+		case finer && after > from:
+			sub, subCut = slices.Clone(p.bars[from:]), after-1-from
+		default:
+			i--
+		}
+	}
+	if i < 0 && !a.atStart && len(r.full) < replayHistoryBars {
+		a.replayOlder()
+		return
+	}
+	r.pending = nil
+	if i < 0 || len(r.full) < 2 {
+		a.notify(lang.T("这个周期取不到回放到的那段 K 线，已退出回放"), "")
 		a.exitReplay()
 		return
 	}
-	idx := sort.Search(len(r.full), func(i int) bool { return r.full[i].T >= at }) - 1
-	r.cut = min(max(idx, 0), len(r.full)-1)
-	a.bars = slices.Clone(r.full[:r.cut+1])
+	r.cut = i
+	a.bars = slices.Clone(r.full[:i+1])
+	if sub != nil {
+		r.sub, r.subCut, r.step = sub, subCut, p.step
+		a.showSub()
+	}
 	r.sim.mark(a.bars[len(a.bars)-1].C)
 	a.view.offset, a.scale = a.home(), prices{}
 	for _, pv := range a.paneViews {
 		pv.scale = prices{}
 	}
-	if r.step != "" {
+	if r.step != "" && sub == nil {
 		a.loadSubSteps()
 	}
+}
+
+// replayOlder asks for the page before the bars of a timeframe switched to,
+// which do not reach back to where the replay had got to. The chart shows
+// none of them meanwhile: they had not happened yet.
+func (a *application) replayOlder() {
+	a.older, a.bars = true, nil
+	c, ctx, gen, sym, iv, end, feed := a.cell, a.ctx, a.gen, a.symbol, a.interval, a.replay.full[0].T-1, a.barFeed(a.symbol)
+	a.spawn(func() {
+		got, err := feed.Klines(ctx, sym, iv, end, fullPageBars)
+		a.postStream(sym, c, func() {
+			if gen != c.gen {
+				return
+			}
+			a.on(c, func() { a.replayOlderCame(got, err) })
+		})
+	})
+}
+
+// replayOlderCame puts the page before the bars of a timeframe switched to
+// in front of them, and cuts them if they now reach back far enough.
+func (a *application) replayOlderCame(got []market.Bar, err error) {
+	a.older = false
+	r := &a.replay
+	if !r.restoring() { // left meanwhile
+		return
+	}
+	if err != nil {
+		a.notify(lang.T("这个周期取不到回放到的那段 K 线，已退出回放"), "")
+		a.exitReplay()
+		return
+	}
+	a.atStart = len(got) < fullPageBars
+	got = got[:sort.Search(len(got), func(i int) bool { return got[i].T >= r.full[0].T })]
+	if len(got) == 0 {
+		a.atStart = true
+	}
+	r.full = append(got, r.full...)
+	a.feedPage = &feedPage{bars: r.full} // its own page now, as after olderCame
+	a.restoreReplay()
 }
 
 // replayAt is the time of the replay's price now: the newest bar's open,
@@ -217,7 +341,7 @@ func (r *replayState) firstCut() int {
 func (a *application) replayStep(by int) bool {
 	defer func() { a.cell.repaintData(); a.publishUI() }()
 	r := &a.replay
-	if !r.active || r.stepping {
+	if !r.active || r.stepping || r.restoring() {
 		return false
 	}
 	if r.subbed() {
@@ -268,7 +392,7 @@ func (a *application) togglePlay(now time.Time) {
 		r.playing = false
 		return
 	}
-	if r.atEnd() {
+	if r.atEnd() || r.restoring() {
 		return
 	}
 	r.playing = true
@@ -414,8 +538,8 @@ func (a *application) replayBar(t *ui.Theme, k palette, width float32) {
 			tight := width < 540
 			a.replayTextButton(t, k, "replay-cut", "切到此处", "重新选一根K线开始回放", scissorIcon, compact, a.startPicking)
 			replayDivider(k, compact)
-			backOff := r.atStart() || r.stepping
-			a.replayIconButton(t, k, "replay-back", "退一步", "退一步", backIcon, backOff, tight).OnClick(func() {
+			busy := r.stepping || r.restoring()
+			a.replayIconButton(t, k, "replay-back", "退一步", "退一步", backIcon, r.atStart() || busy, tight).OnClick(func() {
 				r.playing = false
 				a.replayStep(-1)
 			})
@@ -423,10 +547,10 @@ func (a *application) replayBar(t *ui.Theme, k palette, width float32) {
 			if r.playing {
 				playLabel, icon = "暂停", pauseIcon
 			}
-			a.replayIconButton(t, k, "replay-play", playLabel, playLabel, icon, !r.playing && (r.atEnd() || r.stepping), tight).OnClick(func() {
+			a.replayIconButton(t, k, "replay-play", playLabel, playLabel, icon, !r.playing && (r.atEnd() || busy), tight).OnClick(func() {
 				a.togglePlay(c.Now())
 			})
-			a.replayIconButton(t, k, "replay-step", "步进", "步进（Shift+→）", stepIcon, r.atEnd() || r.stepping, tight).OnClick(func() {
+			a.replayIconButton(t, k, "replay-step", "步进", "步进（Shift+→）", stepIcon, r.atEnd() || busy, tight).OnClick(func() {
 				r.playing = false
 				a.replayStep(1)
 			})
