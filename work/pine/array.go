@@ -96,7 +96,8 @@ func (m *Machine) array(id float64) []float64 {
 	return v
 }
 
-// index is i of an array of n elements, from the end when negative.
+// index is i of an array of n elements, from the end when negative from
+// v6 on; before v6 a negative i is out of range.
 func (m *Machine) index(i float64, n int, upto int) int {
 	k := int(i)
 	if k < 0 && m.s.Version >= 6 {
