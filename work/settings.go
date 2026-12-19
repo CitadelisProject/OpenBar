@@ -58,6 +58,9 @@ type settings struct {
 	// the store could not give the password back, so a save keeps the entry.
 	TqUser, TqPass string `json:",omitempty"`
 	TqPassIn       string `json:",omitempty"`
+	// TwelveData is the user's own Twelve Data account, for the currency
+	// pairs and the markets the free sources have late.
+	TwelveData twelveSettings `json:",omitzero"`
 	// Sections are the watchlist's sections in the order they show, by key
 	// (crypto, futures, us); Folded those folded away.
 	Sections []string `json:",omitempty"`

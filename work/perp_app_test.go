@@ -46,7 +46,7 @@ func TestPerpOnTheChart(t *testing.T) {
 	if base, quote := a.names("ETHUSDT.P"); base != "ETH" || quote != "USDT" || a.after("ETHUSDT.P") != "/USDT 永续" || a.after("NVDAUSDT.P") != "/USDT 股票永续" {
 		t.Fatalf("names: %q %q %q %q", base, quote, a.after("ETHUSDT.P"), a.after("NVDAUSDT.P"))
 	}
-	if venue("BTCUSDT.P") != "币安永续" || sectionOf("BTCUSDT.P") != "perp" || !a.countsDown(3_600_000) {
+	if a.venue("BTCUSDT.P") != "币安永续" || sectionOf("BTCUSDT.P") != "perp" || !a.countsDown(3_600_000) {
 		t.Fatal("venue, section or countdown")
 	}
 	a.funding, a.fundingOf = market.Funding{Mark: 79953.4, Rate: 0.00004967, Next: time.Now().Add(56*time.Minute + 49*time.Second).UnixMilli()}, "BTCUSDT.P"

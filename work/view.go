@@ -316,9 +316,11 @@ func (a *application) toolbar(t *ui.Theme, k palette) {
 				state  int
 				replay bool
 				err    string
+				sym    string
+				feed   market.FeedMeta
 			}
 			ui.DynamicOn(modelValue(a, func() streamStatus {
-				return streamStatus{a.stream, a.replay.active, a.err}
+				return streamStatus{a.stream, a.replay.active, a.err, a.symbol, a.feedMeta(a.symbol)}
 			}).Get, func(streamStatus) {
 				a.status(t, k)
 			})
@@ -583,32 +585,47 @@ func (a *application) status(t *ui.Theme, k palette) {
 	}
 	// Folded, its dot only, its word told on hover and to a screen reader.
 	folded := a.bar.fold >= foldMore
-	row := ui.Row().Style(mygostyle.NoShrink(true), mygostyle.Gap(6), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.End), mygostyle.Padding(0, 14, 0, 0))
-	if !folded {
-		row.Style(mygostyle.Width(84))
+	row := ui.Row().Key("feed-status").Style(mygostyle.NoShrink(true), mygostyle.Gap(6), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.End), mygostyle.Padding(0, 14, 0, 0))
+	if !folded { // wide enough for 延迟 15 分钟, as for 实时
+		w := ui.Current().ShapeText(text, mygostyle.Of(mygostyle.FontSize(12)), 0).Width
+		row.Style(mygostyle.Width(max(84, float32(math.Ceil(float64(w)))+28)))
 	} else {
-		row.Style(mygostyle.Height(28), mygostyle.Padding(0, 14, 0, 8)).Label(text).Tooltip(text)
+		row.Style(mygostyle.Height(28), mygostyle.Padding(0, 14, 0, 8)).Label(text)
 	}
+	row.Tooltip(text + " · " + a.feedTip(a.symbol))
 	row.Children(func() {
 		ui.Box().Style(mygostyle.Width(7), mygostyle.Height(7), mygostyle.Radius(3.5), mygostyle.Background(col))
 		if !folded {
 			ui.Text(text).Style(mygostyle.FontSize(12), mygostyle.TextColor(t.TextMuted), mygostyle.SingleLine(true))
 		}
 	})
-	if d := a.delay(); d > 0 {
-		row.Tooltip(lang.F("%s的行情免费的都晚 %d 分钟：价格是交易所的真实成交，只是晚到", lateWhat(a.symbol), int(d.Minutes())))
-	}
 }
 
-// streamState is how the chart's prices come, in a word and a color: 实时,
-// 晚 10 分, 连接中.
+// feedTip says where sym's prices come from and, for a market late, why,
+// and that the user's own Twelve Data key would have it as it trades.
+func (a *application) feedTip(sym string) string {
+	m := a.feedMeta(sym)
+	src, mins := lang.T(m.Source), int(m.Delay.Minutes())
+	switch {
+	case m.Delay > 0 && market.TwelveServes(sym):
+		return lang.F("行情来自 %s，延迟 %d 分钟：%s的免费行情都晚到，价格是交易所的真实成交。在「设置 › 数据源」填上 Twelve Data API Key 可以换成实时行情", src, mins, lateWhat(sym))
+	case m.Delay > 0:
+		return lang.F("行情来自 %s，延迟 %d 分钟：%s的免费行情都晚到，价格是交易所的真实成交", src, mins, lateWhat(sym))
+	case a.twelveServes(sym):
+		return lang.F("实时行情，来自 %s（你的 API Key）", src)
+	}
+	return lang.F("实时行情，来自 %s", src)
+}
+
+// streamState is how the chart's prices come, in a word and a color: 实时
+// green, 延迟 10 分钟 amber, 连接中.
 func (a *application) streamState(t *ui.Theme, k palette) (string, mygostyle.Color) {
 	text, col := lang.T("连接中"), k.muted
 	switch {
 	case a.err != "":
 		text, col = lang.T("加载失败"), k.down
 	case a.stream == live && a.delay() > 0:
-		text, col = lang.F("晚 %d 分", int(a.delay().Minutes())), k.amber
+		text, col = lang.F("延迟 %d 分钟", int(a.delay().Minutes())), k.amber
 	case a.stream == live:
 		text, col = lang.T("实时"), paletteFor(t.Dark).up // green whichever way the bars are colored
 	case a.stream == reconnecting:
@@ -1738,7 +1755,6 @@ func (a *application) quoteRow(t *ui.Theme, k palette, sym string, nums []shownC
 	if market.IsListed(sym) {
 		head, sub = "", strings.TrimSpace(a.after(sym))
 	}
-	in, _ := market.InstrumentOf(sym)
 	row := ui.Row().Key("row-"+sym).Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(quoteRowH), mygostyle.NoShrink(true), mygostyle.Padding(0, watchRemovePad, 0, 16), mygostyle.Gap(6), mygostyle.Align(mygostyle.Center), mygostyle.Cursor(mygostyle.CursorPointer)).Label(label).ContextMenu(func(m *ui.Menu) { a.rowMenu(m, sym) })
 	hovered := ui.NewSignal(false)
 	row.OnHover(hovered.Set).OnClick(func() {
@@ -1775,7 +1791,7 @@ func (a *application) quoteRow(t *ui.Theme, k palette, sym string, nums []shownC
 						ui.Text(head).Style(mygostyle.FontSize(12), mygostyle.TextColor(t.TextMuted))
 					}).
 						Style(mygostyle.Shrink(1), mygostyle.MinWidth(0), mygostyle.SingleLine(true))
-					if in.Delay > 0 { // TradingView's D, high beside the name
+					if a.feedMeta(sym).Delay > 0 { // TradingView's D, high beside the name
 
 						ui.Text("D").Style(mygostyle.FontSize(9), mygostyle.FontWeight(700), mygostyle.TextColor(k.amber), mygostyle.NoShrink(true), mygostyle.SingleLine(true))
 					}

@@ -272,7 +272,8 @@ type sharedFeed struct {
 }
 
 // feedKey tells feeds apart: the market, the interval and, for a CME
-// future, whether in the regular hours only.
+// future, whether in the regular hours only; and Twelve Data's from the free
+// source's.
 func (a *application) feedKey(sym, iv string) string {
 	key := sym + " " + iv
 	if strings.HasPrefix(sym, "CME:") && a.set.FuturesRTH {
@@ -283,6 +284,9 @@ func (a *application) feedKey(sym, iv string) string {
 	}
 	if market.IsEastmoney(sym) && a.set.Unadjusted {
 		key += " raw"
+	}
+	if a.twelveServes(sym) {
+		key += " twelve"
 	}
 	return key
 }

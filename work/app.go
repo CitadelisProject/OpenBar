@@ -46,15 +46,16 @@ const (
 type application struct {
 	chartContext *ui.Context
 	bin          market.Binance
-	yahoo        market.Yahoo     // CME futures and US stocks
-	tv           market.TVScan    // the market map's boards and logos
-	east         market.Eastmoney // the search by Chinese names
-	oanda        market.Oanda     // OANDA's account: forex, metals and CFDs
-	bq           market.Biquote   // biquote.io: forex, metals and CFDs, and coins
-	tq           *market.TqSdk    // China's futures, with a 快期 account
-	postModel    func(func())     // dispatch on the main thread without requesting a window frame
-	post         func(func())     // runs fn on the main thread
-	spawn        func(func())     // starts background work; the tests drop it
+	yahoo        market.Yahoo      // CME futures and US stocks
+	tv           market.TVScan     // the market map's boards and logos
+	east         market.Eastmoney  // the search by Chinese names
+	oanda        market.Oanda      // OANDA's account: forex, metals and CFDs
+	bq           market.Biquote    // biquote.io: forex, metals and CFDs, and coins
+	tq           *market.TqSdk     // China's futures, with a 快期 account
+	twelve       market.TwelveData // the pairs and the late markets, with the user's key in use
+	postModel    func(func())      // dispatch on the main thread without requesting a window frame
+	post         func(func())      // runs fn on the main thread
+	spawn        func(func())      // starts background work; the tests drop it
 	file         string
 	set          settings
 	// saveErr is why the settings last failed to save, "" once they do;
@@ -244,6 +245,8 @@ type application struct {
 	before           style
 	oandaBefore      oandaSettings // the OANDA account as the settings opened, for 取消
 	beforeTq         [2]string
+	twelveBefore     twelveSettings // the Twelve Data account as the settings opened, for 取消
+	twelveCheck      twelveCheck
 	beforeAPI        bool
 	beforeAPIPort    int
 	apiPortInput     string
@@ -354,9 +357,10 @@ func newApplication(set settings, file string, bin market.Binance, post func(fun
 	tq.SetLogin(set.TqUser, set.TqPass)
 	a := &application{
 		bin: bin, yahoo: market.NewYahoo(bin.HTTP), east: market.Eastmoney{HTTP: bin.HTTP}, tv: market.TVScan{HTTP: bin.HTTP},
-		oanda: market.Oanda{HTTP: bin.HTTP, Token: set.Oanda.Token, Account: set.Oanda.Account, Live: set.Oanda.Live},
-		bq:    market.Biquote{HTTP: bin.HTTP},
-		tq:    tq, post: post, file: file, set: set,
+		oanda:  market.Oanda{HTTP: bin.HTTP, Token: set.Oanda.Token, Account: set.Oanda.Account, Live: set.Oanda.Live},
+		bq:     market.Biquote{HTTP: bin.HTTP},
+		twelve: market.TwelveData{HTTP: bin.HTTP, Key: set.TwelveData.key()},
+		tq:     tq, post: post, file: file, set: set,
 		usFound: map[string][]market.Instrument{}, usNames: map[string]string{}, dayOpens: map[string]dayOpen{}, ext: map[string]extState{},
 		zhFound: map[string][]market.Instrument{}, zhNames: map[string]string{},
 		us: stockDir{file: "us-symbols.txt", parse: market.ParseUSList,
@@ -1172,7 +1176,7 @@ func (a *application) watchQuotes() {
 	if len(missing) > 0 {
 		a.spawn(func() { a.lookup(ctx, missing) })
 	}
-	for _, group := range byFeed(list) {
+	for _, group := range a.feedGroups(list) {
 		feed := a.feedOf(group[0])
 		a.spawn(func() { a.follow(ctx, feed, group) })
 	}
@@ -1273,11 +1277,11 @@ func (a *application) foundFor(query string) *foundCache {
 
 // stocksFor is the stocks the search looks through: Nasdaq's list, or
 // until it is in, the popular ones and what Yahoo found for q; and the
-// European shares and funds Yahoo found for q.
+// shares and funds of other exchanges found for q (Europe's, Tokyo's).
 func (a *application) stocksFor(q string) []market.Instrument {
 	if a.us.list != nil {
-		eu := slices.DeleteFunc(slices.Clone(a.usFound[q]), func(in market.Instrument) bool { return !market.IsEurope(in.ID) })
-		return slices.Concat(a.us.list, eu)
+		abroad := slices.DeleteFunc(slices.Clone(a.usFound[q]), func(in market.Instrument) bool { return market.IsUSStock(in.ID) })
+		return slices.Concat(a.us.list, abroad)
 	}
 	return market.WithPopular(slices.Clone(a.usFound[q]))
 }
@@ -1514,8 +1518,9 @@ func (a *application) loadBiquote() {
 
 // searchUS asks Yahoo for the US stocks and the European shares query
 // names, a moment after the typing stops, while Nasdaq's list is not in, or
-// once it is, for a query nothing on the computer finds (nestle, adyen).
-// Answers are kept by query.
+// once it is, for a query nothing on the computer finds (nestle, adyen); and
+// Twelve Data's search too, with the user's key in use. Answers are kept by
+// query.
 func (a *application) searchUS(query string) {
 	q := strings.TrimSpace(query)
 	if q == "" || a.usFound[q] != nil || a.usAsking == q || a.us.list != nil && len(a.findings(q, 1)) > 0 {
@@ -1532,10 +1537,21 @@ func (a *application) searchUS(query string) {
 				}
 				return
 			}
+			td := a.twelve
 			a.spawn(func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 				defer cancel()
 				found, err := a.yahoo.Search(ctx, q)
+				if td.Key != "" {
+					if more, terr := td.Search(ctx, q); terr == nil {
+						for _, in := range more {
+							if !slices.ContainsFunc(found, func(f market.Instrument) bool { return f.ID == in.ID }) {
+								found = append(found, in)
+							}
+						}
+						err = nil
+					}
+				}
 				a.post(func() {
 					defer a.publishUI()
 					if a.usAsking == q {
@@ -1675,11 +1691,14 @@ var popularByID = func() map[string]market.Instrument {
 // indices, by code and by Chinese name.
 var localMarkets = slices.Concat(market.Futures, market.CnFutures, market.Forex, market.Indices, market.Europe)
 
-// feedOf is where sym's bars come from: Yahoo for CME futures, US, Korean
+// feedOf is where sym's bars come from: Twelve Data, with the user's key,
+// for the pairs and the markets Yahoo has late; Yahoo for CME futures, US, Korean
 // and Japanese stocks, the VIX, the Nikkei 225 and currency pairs, Eastmoney for A shares and Hong
 // Kong's, Shinnytech's (TqSdk) for China's futures, its exchange for a coin's.
 func (a *application) feedOf(sym string) market.Feed {
 	switch {
+	case a.twelveServes(sym):
+		return a.twelve
 	case market.IsYahoo(sym):
 		return a.yahoo
 	case market.IsEastmoney(sym):
@@ -1732,7 +1751,7 @@ func (a *application) barFeed(sym string) market.Feed {
 // future's in the regular trading hours only when the settings say. It reads
 // the settings, so it is called on the main thread and the feed handed on.
 func (a *application) barFeedOf(sym string) market.Feed {
-	if market.IsYahoo(sym) {
+	if market.IsYahoo(sym) && !a.twelveServes(sym) {
 		y := a.yahoo
 		y.RTH, y.ETH = a.set.FuturesRTH, a.set.StocksETH
 		return y
@@ -1794,7 +1813,7 @@ func byFeed(names []string) (groups [][]string) {
 // disk, so lookups running at once never write the file over each other.
 func (a *application) lookup(ctx context.Context, names []string) {
 	var syms []market.Symbol
-	for _, group := range byFeed(names) {
+	for _, group := range a.feedGroups(names) {
 		feed := a.feedOf(group[0])
 		got, err := feed.Symbols(ctx, group...)
 		if err != nil && len(group) > 1 {
@@ -2169,10 +2188,7 @@ func (a *application) countsDown(ivMs int64) bool {
 }
 
 // delay is how late the market on the chart comes.
-func (a *application) delay() time.Duration {
-	in, _ := market.InstrumentOf(a.symbol)
-	return in.Delay
-}
+func (a *application) delay() time.Duration { return a.feedMeta(a.symbol).Delay }
 
 // dayOf is when the day holding a time began, for the day lines: a stock's
 // or a future's session (9:30 or 18:00 the evening before, New York time),
@@ -2209,7 +2225,7 @@ func (a *application) perpKind(sym string) string {
 
 // venue is where sym trades, what in, and how late its prices are, for the
 // legend: 上交所, 港交所, Cboe · 晚 15 分钟, Xetra · EUR · 晚 15 分钟.
-func venue(sym string) string {
+func (a *application) venue(sym string) string {
 	if market.IsOanda(sym) {
 		return "Oanda"
 	}
@@ -2234,8 +2250,8 @@ func venue(sym string) string {
 	if in.Currency != "" {
 		where += " · " + in.Currency
 	}
-	if in.Delay > 0 {
-		return lang.F("%s · 晚 %d 分钟", where, int(in.Delay.Minutes()))
+	if d := a.feedMeta(sym).Delay; d > 0 {
+		return lang.F("%s · 晚 %d 分钟", where, int(d.Minutes()))
 	}
 	return where
 }
@@ -2299,7 +2315,7 @@ func (a *application) intervalMs() int64 {
 // an exchange's throttle in the language shown, the rest as the source put
 // it.
 func errText(err error) string {
-	for _, known := range []error{market.ErrEastmoneyResting, market.ErrThrottled, market.ErrTqLogin, market.ErrTqRefused} {
+	for _, known := range []error{market.ErrEastmoneyResting, market.ErrThrottled, market.ErrTqLogin, market.ErrTqRefused, market.ErrTwelveKey, market.ErrTwelveCredits, market.ErrTwelvePlan} {
 		if errors.Is(err, known) {
 			return lang.T(known.Error())
 		}

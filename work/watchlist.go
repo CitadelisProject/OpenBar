@@ -1100,7 +1100,7 @@ func (a *application) describe(sym string) string {
 		base, quote := a.names(sym)
 		what = base + suffix(quote)
 	}
-	return strings.TrimPrefix(what+" · "+venue(sym), " · ")
+	return strings.TrimPrefix(what+" · "+a.venue(sym), " · ")
 }
 
 // detailStats are, as names and values, what came in about the chart's

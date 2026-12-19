@@ -41,7 +41,7 @@ func TestEuropeanETFFromTheSearch(t *testing.T) {
 	a.publishUI()
 	tt.Frame()
 	tt.Frame()
-	for _, want := range []string{"  ·  1小时  ·  Xetra · EUR · 晚 15 分钟", "晚 15 分"} {
+	for _, want := range []string{"  ·  1小时  ·  Xetra · EUR · 晚 15 分钟", "延迟 15 分钟"} {
 		if !tt.HasText(want) {
 			t.Fatalf("no %q", want)
 		}
@@ -64,12 +64,12 @@ func TestSearchOffersEuropeanTickers(t *testing.T) {
 			t.Errorf("%s: %v, want %s first", q, hits, want)
 		}
 	}
-	if sectionOf("LSE:CSPX") != "uk" || venue("LSE:CSPX") != "伦敦证券交易所 · USD · 晚 15 分钟" {
-		t.Fatalf("CSPX: %s, %s", sectionOf("LSE:CSPX"), venue("LSE:CSPX"))
+	if sectionOf("LSE:CSPX") != "uk" || a.venue("LSE:CSPX") != "伦敦证券交易所 · USD · 晚 15 分钟" {
+		t.Fatalf("CSPX: %s, %s", sectionOf("LSE:CSPX"), a.venue("LSE:CSPX"))
 	}
 	lang.Set("en")
 	t.Cleanup(func() { lang.Set("") })
-	if got := venue("EURONEXT:MC"); got != "Euronext Paris · EUR · 15 min late" {
+	if got := a.venue("EURONEXT:MC"); got != "Euronext Paris · EUR · 15 min late" {
 		t.Fatalf("in English: %q", got)
 	}
 }

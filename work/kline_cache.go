@@ -84,6 +84,8 @@ type cachedBarFeed struct {
 
 func (a *application) klineProfile(sym string) (source, kind, profile string) {
 	switch {
+	case a.twelveServes(sym): // the user's own source: never the free one's bars
+		source, kind, profile = "TwelveData", strings.ToLower(strings.SplitN(sym, ":", 2)[0]), "user-key"
 	case market.IsYahoo(sym):
 		source, kind, profile = "Yahoo", strings.ToLower(strings.SplitN(sym, ":", 2)[0]), "default"
 		if strings.HasPrefix(sym, "CME:") && a.set.FuturesRTH {

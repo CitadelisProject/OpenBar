@@ -19,18 +19,19 @@ type euExchange struct {
 	loc            *time.Location
 	opens, closes  time.Duration // its continuous trading, on its clock
 	currency       string        // what most of its markets are priced in
+	mic            string        // its ISO 10383 code, as Twelve Data names it: "XETR"
 }
 
 var euExchanges = []euExchange{
-	{"EURONEXT", ".PA", "泛欧交易所巴黎", "eu", zone("Europe/Paris", 1), hm(9, 0), hm(17, 30), "EUR"},
-	{"XAMS", ".AS", "泛欧交易所阿姆斯特丹", "eu", zone("Europe/Amsterdam", 1), hm(9, 0), hm(17, 30), "EUR"},
-	{"XBRU", ".BR", "泛欧交易所布鲁塞尔", "eu", zone("Europe/Brussels", 1), hm(9, 0), hm(17, 30), "EUR"},
-	{"XLIS", ".LS", "泛欧交易所里斯本", "eu", zone("Europe/Lisbon", 0), hm(8, 0), hm(16, 30), "EUR"},
-	{"XETR", ".DE", "Xetra", "eu", zone("Europe/Berlin", 1), hm(9, 0), hm(17, 30), "EUR"},
-	{"LSE", ".L", "伦敦证券交易所", "uk", london, hm(8, 0), hm(16, 30), "GBX"}, // most in pence
-	{"SIX", ".SW", "瑞士证券交易所", "eu", zone("Europe/Zurich", 1), hm(9, 0), hm(17, 30), "CHF"},
-	{"MIL", ".MI", "意大利证券交易所", "eu", zone("Europe/Rome", 1), hm(9, 0), hm(17, 30), "EUR"},
-	{"BME", ".MC", "马德里证券交易所", "eu", zone("Europe/Madrid", 1), hm(9, 0), hm(17, 30), "EUR"},
+	{"EURONEXT", ".PA", "泛欧交易所巴黎", "eu", zone("Europe/Paris", 1), hm(9, 0), hm(17, 30), "EUR", "XPAR"},
+	{"XAMS", ".AS", "泛欧交易所阿姆斯特丹", "eu", zone("Europe/Amsterdam", 1), hm(9, 0), hm(17, 30), "EUR", "XAMS"},
+	{"XBRU", ".BR", "泛欧交易所布鲁塞尔", "eu", zone("Europe/Brussels", 1), hm(9, 0), hm(17, 30), "EUR", "XBRU"},
+	{"XLIS", ".LS", "泛欧交易所里斯本", "eu", zone("Europe/Lisbon", 0), hm(8, 0), hm(16, 30), "EUR", "XLIS"},
+	{"XETR", ".DE", "Xetra", "eu", zone("Europe/Berlin", 1), hm(9, 0), hm(17, 30), "EUR", "XETR"},
+	{"LSE", ".L", "伦敦证券交易所", "uk", london, hm(8, 0), hm(16, 30), "GBX", "XLON"}, // most in pence
+	{"SIX", ".SW", "瑞士证券交易所", "eu", zone("Europe/Zurich", 1), hm(9, 0), hm(17, 30), "CHF", "XSWX"},
+	{"MIL", ".MI", "意大利证券交易所", "eu", zone("Europe/Rome", 1), hm(9, 0), hm(17, 30), "EUR", "XMIL"},
+	{"BME", ".MC", "马德里证券交易所", "eu", zone("Europe/Madrid", 1), hm(9, 0), hm(17, 30), "EUR", "XMAD"},
 }
 
 // euDelay is how late Yahoo shows Europe's exchanges.
