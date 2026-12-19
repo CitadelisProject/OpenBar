@@ -841,11 +841,11 @@ func (a *application) feed(ctx context.Context, f *sharedFeed, feed market.Feed,
 	if err != nil && !previewed {
 		return
 	}
-	for previewed && (err != nil || len(bars) == 0) {
+	for wait := time.Second; previewed && (err != nil || len(bars) == 0); wait = min(wait*2, 30*time.Second) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(time.Second):
+		case <-time.After(wait):
 		}
 		bars, err = initialKlines(ctx, feed, sym, iv, firstPageBars, nil)
 		if ctx.Err() != nil {
