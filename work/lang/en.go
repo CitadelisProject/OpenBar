@@ -1204,6 +1204,10 @@ var en = map[string]string{
 	"OpenBar 的 timestamp 不支持时区参数":      "OpenBar's timestamp does not support a time zone argument",
 	"%s 要一段文字":                         "%s takes text",
 
+	// str.format's number placeholders.
+	"str.format 的 {%d,number} 要一个数字，这里给的是文字": "str.format's {%d,number} needs a number, but was given text",
+	"str.format 写不了数字格式 %q":                  "str.format can't write the number pattern %q",
+
 	// Exchanges.
 	"%s 永续": "%s perpetual",
 

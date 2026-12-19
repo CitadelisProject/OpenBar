@@ -40,6 +40,9 @@ func TestFormatLabels(t *testing.T) {
 		{"missing argument", "{2} {2,number,#.#} {0}", "7", "{2} {2,number,#.#} 7"},
 		{"whitespace", "{0, number, integer}", "1234.6", "1,235"},
 		{"nan", "{0} {0,number,currency}", "float(na)", "NaN NaN"},
+		{"negative subpattern", "{0,number,0.0;(0.0)} {1,number,0.0;(0.0)} {1,number,+#.#;-#.#} {0,number,+#.#;-#.#}", "1.26, -1.26", "1.3 (1.3) -1.3 +1.3"},
+		{"quoted semicolon", "{0,number,0';'}", "-2", "-2;"},
+		{"pattern built by str.format", "OHLC4: '{'0,number,{0}'}'", "\"0.00##\"", "OHLC4: {0,number,0.00##}"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			src := fmt.Sprintf("//@version=6\nindicator(\"format\")\ntext = str.format(%s, %s)\nlabel.new(bar_index, high, text)\nlog.info(text)\n", strconv.Quote(tt.format), tt.args)
@@ -58,7 +61,7 @@ func TestFormatLabels(t *testing.T) {
 func TestFormatErrors(t *testing.T) {
 	for _, tt := range []struct{ format, args string }{
 		{"{0,number,0.0E0}", "1"},
-		{"{0,number,0;(-0)}", "1"},
+		{"{0,number,0;-0;-0}", "1"},
 		{"{0,number,#.##.##}", "1"},
 		{"{0,number,#.0#0}", "1"},
 		{"{0,number,0#}", "1"},
@@ -88,8 +91,9 @@ log.info("{1}: {0,number,#.#}", 12.34, "Value")
 log.warning("{0,number,integer}", 1234.6)
 log.error("{0} {1}", "{1}", "safe")
 log.info("It's {plain text}")
+log.info("{0}", 12345.6789)
 `, closes(1))
-	want := []string{"Value: 12.3", "1,235", "{1} safe", "It's {plain text}"}
+	want := []string{"Value: 12.3", "1,235", "{1} safe", "It's {plain text}", "12,345.679"}
 	if len(m.Logs) != len(want) {
 		t.Fatalf("logs = %+v", m.Logs)
 	}
