@@ -706,7 +706,11 @@ func (a *application) open(sym, iv string) {
 		}
 	}
 	if !cacheDeleted && a.joinFeed(key) {
-		a.resumeReplay()
+		if a.share.preview && a.replay.restoring() { // cut once the live bars come, as for its own feed
+			a.bars, a.loading = nil, true
+		} else {
+			a.resumeReplay()
+		}
 		return
 	}
 	ctx, stop := context.WithCancel(context.Background())
@@ -791,7 +795,11 @@ func (a *application) feed(ctx context.Context, f *sharedFeed, feed market.Feed,
 			f.preview = true
 			page := &feedPage{bars: cached}
 			a.each(f, func() {
-				a.feedPage, a.bars, a.loading, a.atStart = page, page.bars, false, len(cached) < firstPageBars
+				a.feedPage = page
+				if a.replay.restoring() { // its cut waits for the live bars: the cached go past it
+					return
+				}
+				a.bars, a.loading, a.atStart = page.bars, false, len(cached) < firstPageBars
 				a.historyChanged()
 			})
 		})
@@ -906,7 +914,7 @@ func (a *application) refreshPreview(f *sharedFeed, bars []market.Bar, sym, iv s
 	a.receiveBars(f, bars, true)
 	f.preview = false
 	a.each(f, func() {
-		a.err = ""
+		a.err, a.loading = "", false
 		a.historyChanged()
 		if a.cell == a.activeCell() {
 			at := a.autoState()
@@ -964,6 +972,9 @@ func (a *application) receiveBars(f *sharedFeed, got []market.Bar, refetch bool)
 				}
 				p.update(f.revision, got, refetch)
 				switch {
+				case p.reset && c.replay.restoring(): // a timeframe switched to in a replay
+					c.replay.full, c.atStart = p.bars, len(got) < pageSize
+					a.restoreReplay()
 				case p.reset:
 					c.replay, c.glide = replayState{}, glide{}
 					c.bars, c.atStart, c.view.offset = p.bars, len(got) < pageSize, a.home()
