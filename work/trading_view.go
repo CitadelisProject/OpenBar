@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -103,6 +104,7 @@ type tradingState struct {
 	AutoBalance, AutoOrders, AutoOpenOrders, AutoPositions            bool
 	BalanceErr, OrderErr, OpenOrderErr, PositionErr, Message          string
 	Pending                                                           *tradeAction
+	deleting                                                          string // the saved account a first 删除账户 asked about
 	identity                                                          tradingIdentity
 	resultIdentity                                                    tradingIdentity
 	gen                                                               int
@@ -253,7 +255,7 @@ func (a *application) openTrading() {
 	s.Open, s.Enabled, s.Tab = true, false, "config"
 	a.clearTradingResults()
 	if path := a.tradingPath(); path != "" {
-		profiles, err := trading.LoadConfigs(path)
+		profiles, err := trading.LoadConfigs(path, vault)
 		if err != nil {
 			s.Message = lang.F("账户配置读取失败：%s", err)
 		} else {
@@ -455,7 +457,7 @@ func (a *application) saveTradingProfile() {
 		profiles = append(profiles, cfg)
 	}
 	if path := a.tradingPath(); path != "" {
-		if err := trading.SaveConfigs(path, profiles); err != nil {
+		if err := trading.SaveConfigs(path, profiles, vault); err != nil {
 			s.Message = lang.F("账户配置保存失败：%s", err)
 			return
 		}
@@ -469,7 +471,7 @@ func (a *application) saveTradingProfile() {
 func (a *application) defaultTradingProfile() (trading.Config, bool) {
 	s := &a.trading
 	if s.Profiles == nil && a.tradingPath() != "" {
-		profiles, err := trading.LoadConfigs(a.tradingPath())
+		profiles, err := trading.LoadConfigs(a.tradingPath(), vault)
 		if err != nil {
 			s.Message = lang.F("账户配置读取失败：%s", err)
 			return trading.Config{}, false
@@ -481,6 +483,53 @@ func (a *application) defaultTradingProfile() (trading.Config, bool) {
 		return trading.Config{}, false
 	}
 	return cfg, true
+}
+
+// deleteTradingProfile deletes the saved account shown, its keys in the
+// vault with it, on a second click: the first only asks.
+func (a *application) deleteTradingProfile() {
+	defer a.publishUI()
+	s := &a.trading
+	id := trading.ProfileID(s.Config)
+	i := slices.IndexFunc(s.Profiles, func(p trading.Config) bool { return trading.ProfileID(p) == id })
+	if s.Busy || i < 0 {
+		s.Message = lang.T("这个账户还没有保存")
+		return
+	}
+	if s.deleting != id {
+		s.deleting = id
+		s.Message = lang.T("再点一次「删除账户」，删除此账户及其保存的密钥")
+		return
+	}
+	s.deleting = ""
+	profiles := slices.Delete(slices.Clone(s.Profiles), i, i+1)
+	if path := a.tradingPath(); path != "" {
+		if err := trading.SaveConfigs(path, profiles, vault); err != nil {
+			s.Message = lang.F("账户配置保存失败：%s", err)
+			return
+		}
+	}
+	s.Profiles = profiles
+	a.selectTradingProfile(trading.Config{Exchange: s.Config.Exchange, Market: s.Config.Market, AccountMode: s.Config.AccountMode, Demo: s.Config.Demo})
+	a.realProfilesChanged()
+	s.Message = lang.T("账户及其密钥已删除")
+}
+
+// credentialStorage says where keys saved now are kept, and whether the
+// system guards them there.
+func credentialStorage() (string, bool) {
+	if vault == nil {
+		return lang.T("本地明文存储（0600 权限）：本机没有可用的系统凭据库，密钥保存在只有你能读取的账户文件中"), false
+	}
+	switch vault.BackendName() {
+	case "keychain":
+		return lang.T("凭据保存在系统钥匙串（macOS Keychain）"), true
+	case "dpapi":
+		return lang.T("凭据经 Windows 数据保护（DPAPI）加密保存"), true
+	case "secret-service":
+		return lang.T("凭据保存在系统密钥环（Secret Service）"), true
+	}
+	return lang.T("凭据保存在系统凭据库"), vault.IsOSProtected()
 }
 
 func (a *application) newTradingProfile() {
@@ -515,7 +564,7 @@ func (a *application) setDefaultTradingProfile() {
 		return
 	}
 	if path := a.tradingPath(); path != "" {
-		if err := trading.SaveConfigs(path, profiles); err != nil {
+		if err := trading.SaveConfigs(path, profiles, vault); err != nil {
 			s.Message = lang.F("账户配置保存失败：%s", err)
 			return
 		}
@@ -1149,7 +1198,14 @@ func (a *application) tradeConfigView(t *ui.Theme, k palette) {
 			}
 
 			ui.Box().Style(mygostyle.Height(8))
-			tradeHeading(t, "API 密钥", "密钥仅保存在本机独立账户文件，不随图表配置导出或同步。")
+			tradeHeading(t, "API 密钥", "密钥只保存在本机，不随图表配置导出或同步。")
+			where, guarded := credentialStorage()
+			color := k.up
+			if !guarded {
+				color = k.amber
+			}
+			ui.Text(where).Key("trade-cred-store").Style(mygostyle.FontSize(12), mygostyle.FontWeight(600), mygostyle.TextColor(color))
+			ui.Text(lang.T("安全提醒：请只使用没有提币权限的交易或只读 API Key，并在交易所为它绑定 IP 白名单。")).Key("trade-key-advice").Style(mygostyle.FontSize(12), mygostyle.TextColor(k.amber))
 			tradeField(t, "API Key", func() {
 				a.tradeTextInput(k, "trade-api-key", "API Key", &s.Config.APIKey, false, s.Busy).Style(mygostyle.Grow(1), mygostyle.MinWidth(0))
 			})
@@ -1169,6 +1225,9 @@ func (a *application) tradeConfigView(t *ui.Theme, k palette) {
 			}
 			ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(10), mygostyle.Padding(8, 0, 0, 0)).Children(func() {
 				ui.Box().Style(mygostyle.Grow(1))
+				ui.Button(lang.T("删除账户")).Key("trade-delete-profile").Disabled(s.Busy).OnClick(func() {
+					a.deleteTradingProfile()
+				})
 				ui.Button(lang.T("设为默认交易账户")).Key("trade-default-profile").Disabled(s.Busy).OnClick(func() {
 					a.setDefaultTradingProfile()
 				})

@@ -135,7 +135,7 @@ func (a *application) realLeverageText() string {
 func (a *application) realAccountProfiles() []trading.Config {
 	s := &a.trading
 	if len(s.Profiles) == 0 && a.tradingPath() != "" {
-		if profiles, err := trading.LoadConfigs(a.tradingPath()); err == nil {
+		if profiles, err := trading.LoadConfigs(a.tradingPath(), vault); err == nil {
 			s.Profiles = profiles
 		}
 	}

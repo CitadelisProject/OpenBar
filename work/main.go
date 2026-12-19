@@ -6,6 +6,7 @@ package main
 import (
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 	_ "time/tzdata" // the zones the settings offer, on machines without Go
 
@@ -16,6 +17,7 @@ import (
 
 	"candle/lang"
 	"candle/market"
+	"candle/secret"
 )
 
 func main() {
@@ -24,6 +26,9 @@ func main() {
 	}
 	hideAppFiles()
 	file := settingsPath()
+	if file != "" {
+		vault = secret.System(filepath.Dir(file))
+	}
 	// MyGo's updater asks GitHub with http.DefaultClient: the system proxy
 	// for it too.
 	http.DefaultTransport.(*http.Transport).Proxy = market.SystemProxy
