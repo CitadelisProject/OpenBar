@@ -30,6 +30,8 @@ func FeedMetaOf(id string) FeedMeta {
 		return FeedMeta{Source: "OANDA"}
 	case IsBiquote(id):
 		return FeedMeta{Source: "Biquote"}
+	case IsExness(id):
+		return FeedMeta{Source: "Exness"}
 	}
 	ex, _ := ExchangeOf(id)
 	return FeedMeta{Source: ex.Name}

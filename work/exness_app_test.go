@@ -104,6 +104,9 @@ func TestExnessAccountChartsAndSearch(t *testing.T) {
 	if _, ok := a.feedOf("EXNESS:XAUUSD").(market.Exness); !ok || !a.hasSeconds("EXNESS:XAUUSD") || a.venue("EXNESS:XAUUSD") != "Exness" {
 		t.Fatal("EXNESS: markets are not Exness's feed")
 	}
+	if got := a.feedMeta("EXNESS:XAUUSD"); got != (market.FeedMeta{Source: "Exness"}) {
+		t.Fatalf("the live badge names %+v as EXNESS:XAUUSD's source, want Exness as it trades", got)
+	}
 }
 
 // Live trading from a chart routes EXNESS: charts to the Exness account by
