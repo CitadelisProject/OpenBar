@@ -100,9 +100,13 @@ func rolling(def string, f func(w []float64) float64) *bfn {
 	}}
 }
 
+// window gives src's last ln values up to the bar, oldest first, nil while
+// there are fewer.
 func (c *compiler) window(src, ln cx) func(*Machine) []float64 {
 	if c.local > c.depth && src.hist != nil { // c.depth counts the functions among c.local
-		// Conditional calls read the source's history to avoid holes on skipped bars.
+		// In an if, a switch or a loop, the call may not run on every bar,
+		// and a window it kept would have holes: one of high, of a variable,
+		// is read from the source's own past instead.
 		if src.histSlot > 0 {
 			c.requireHistory(src.histSlot-1, ln)
 		}
