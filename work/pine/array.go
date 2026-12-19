@@ -99,7 +99,7 @@ func (m *Machine) array(id float64) []float64 {
 // index is i of an array of n elements, from the end when negative.
 func (m *Machine) index(i float64, n int, upto int) int {
 	k := int(i)
-	if k < 0 {
+	if k < 0 && m.s.Version >= 6 {
 		k += n
 	}
 	if math.IsNaN(i) || k < 0 || k >= upto {
@@ -186,7 +186,7 @@ var arrOps = map[string]arrOp{
 		return nan
 	}},
 	"pop": {gives: kFloat, elem: true, run: func(m *Machine, id float64, a []float64, _ [3]float64) float64 {
-		k := m.index(-1, len(a), len(a))
+		k := m.index(float64(len(a)-1), len(a), len(a))
 		store(m, id, a[:k])
 		return a[k]
 	}},
@@ -206,7 +206,9 @@ var arrOps = map[string]arrOp{
 		return nan
 	}},
 	"first": {gives: kFloat, elem: true, run: func(m *Machine, _ float64, a []float64, _ [3]float64) float64 { return a[m.index(0, len(a), len(a))] }},
-	"last":  {gives: kFloat, elem: true, run: func(m *Machine, _ float64, a []float64, _ [3]float64) float64 { return a[m.index(-1, len(a), len(a))] }},
+	"last": {gives: kFloat, elem: true, run: func(m *Machine, _ float64, a []float64, _ [3]float64) float64 {
+		return a[m.index(float64(len(a)-1), len(a), len(a))]
+	}},
 	"indexof": {params: []string{"value"}, gives: kFloat, run: func(_ *Machine, _ float64, a []float64, v [3]float64) float64 {
 		return float64(slices.IndexFunc(a, func(x float64) bool { return eqNa(x, v[0]) }))
 	}},
