@@ -51,11 +51,15 @@ type paperGrab struct {
 }
 
 // paperShown is the paper account whose trades the chart shows, and the
-// newest time it shows: the replay's, or live the account trading the
-// chart's market.
+// newest time it shows: the replay's, the one it follows' for a chart
+// following another's (its bars end at that time), or live the account
+// trading the chart's market.
 func (a *application) paperShown() (*paperAccount, int64) {
-	if a.replay.active {
-		return &a.replay.sim, a.replayAt()
+	switch r := &a.replay; {
+	case r.lead != nil:
+		return &r.lead.replay.sim, math.MaxInt64
+	case r.active:
+		return &r.sim, a.replayAt()
 	}
 	if acct := &a.set.Paper.Acct; a.set.Paper.On && acct.Symbol == a.symbol {
 		return acct, math.MaxInt64
@@ -74,7 +78,11 @@ func (a *application) paperDesk() (acct *paperAccount, price float64, at int64, 
 		if len(a.bars) == 0 {
 			return nil, 0, 0, false
 		}
-		return acct, a.bars[len(a.bars)-1].C, a.replayAt(), false
+		at = a.replayAt()
+		if lead := a.replay.lead; lead != nil { // the same time, so the same price
+			a.on(lead, func() { at = a.replayAt() })
+		}
+		return acct, a.bars[len(a.bars)-1].C, at, false
 	}
 	return acct, a.paperMark(), time.Now().UnixMilli(), true
 }

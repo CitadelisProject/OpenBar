@@ -660,13 +660,15 @@ func (a *application) open(sym, iv string) {
 	if secondsKey(iv) && !a.hasSeconds(sym) { // a market without seconds' bars shows minutes'
 		iv = "1m"
 	}
+	// A replay of the market left, or come to, is followed or let go of.
+	defer a.syncReplays()
 	a.park()
 	a.ctx, a.stop = context.WithCancel(context.Background())
 	if sym != a.symbol { // undo stays with the market it was done on
 		a.undo, a.redo, a.lastEdit = nil, nil, ""
 	}
 	var replay replayState // a replay is of the market it cut, kept to another bar size of it
-	if sym == a.symbol && iv != a.interval && a.replay.active {
+	if sym == a.symbol && iv != a.interval && a.replay.active && a.replay.lead == nil {
 		replay = a.carriedReplay(iv)
 	}
 	a.symbol, a.interval = sym, iv
@@ -966,6 +968,12 @@ func (a *application) receiveBars(f *sharedFeed, got []market.Bar, refetch bool)
 		pageSize = firstPageBars
 	}
 	f.revision++
+	reset := false
+	defer func() {
+		if reset { // a replay ended by the refetch: the charts following it, or one that followed, sync again
+			a.syncReplays()
+		}
+	}()
 	for _, c := range f.cells {
 		a.on(c, func() {
 			p := c.feedPage
@@ -982,6 +990,7 @@ func (a *application) receiveBars(f *sharedFeed, got []market.Bar, refetch bool)
 					c.replay.full, c.atStart = p.bars, len(got) < pageSize
 					a.restoreReplay()
 				case p.reset:
+					reset = reset || c.replay.active
 					c.replay, c.glide = replayState{}, glide{}
 					c.bars, c.atStart, c.view.offset = p.bars, len(got) < pageSize, a.home()
 				case c.replay.active:

@@ -933,10 +933,14 @@ func (a *application) chart(t *ui.Theme, k palette) {
 				active, playing, picking, stepping, atStart, atEnd bool
 				step                                               string
 				speed                                              float64
+				lead                                               *cell
 			}
 			replay := modelValue(a, func() transport {
 				r := &cl.replay
-				return transport{r.active, r.playing, r.picking, r.stepping, r.active && r.atStart(), r.active && r.atEnd(), r.step, a.replayRate()}
+				if r.lead != nil { // its bar's buttons are of the replay it follows
+					r = &r.lead.replay
+				}
+				return transport{r.active, r.playing, r.picking, r.stepping || r.restoring(), r.active && r.atStart(), r.active && r.atEnd(), r.step, a.replayRate(), cl.replay.lead}
 			})
 			ui.Dynamic(func() {
 				r := replay.Get()

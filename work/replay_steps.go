@@ -108,6 +108,7 @@ func (a *application) setReplayStep(key string) {
 	if key != "" {
 		a.loadSubSteps()
 	}
+	a.syncReplays()
 }
 
 // leaveSubSteps steps by the chart's bars again, the one forming shown
@@ -196,6 +197,7 @@ func (a *application) startSubSteps(sub []market.Bar, from int64) {
 		r.subCut = sort.Search(len(sub), func(i int) bool { return sub[i].T >= next }) - 1
 	}
 	a.showSub()
+	a.syncReplays()
 }
 
 // stepButton shows the bar size the replay steps by, and a menu of those

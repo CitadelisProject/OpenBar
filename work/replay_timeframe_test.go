@@ -183,8 +183,8 @@ func TestReplayTimeframeReachesBack(t *testing.T) {
 }
 
 // Another chart of the layout already showing the timeframe switched to
-// hands its bars over at once: the replay cuts them, the other chart's
-// unchanged.
+// hands its bars over at once: the replay cuts them, the other chart,
+// following the replay, cut alike, its bars behind the cut unchanged.
 func TestReplayTimeframeFromAnotherChart(t *testing.T) {
 	a := testApp()
 	hours := fakeBars(1200, hourMs)
@@ -203,7 +203,7 @@ func TestReplayTimeframeFromAnotherChart(t *testing.T) {
 	if !r.active || r.restoring() || len(a.bars) != len(fours)-29 || a.bars[len(a.bars)-1] != fours[len(fours)-30] {
 		t.Fatalf("on 4h: replay %v restoring %v, %d bars", r.active, r.restoring(), len(a.bars))
 	}
-	if len(other.bars) != len(fours) || other.bars[len(fours)-1] != fours[len(fours)-1] {
-		t.Fatalf("the other chart: %d bars", len(other.bars))
+	if len(other.live()) != len(fours) || other.live()[len(fours)-1] != fours[len(fours)-1] || len(other.bars) != len(a.bars) || other.bars[len(other.bars)-1] != a.bars[len(a.bars)-1] {
+		t.Fatalf("the other chart: %d bars, %d behind the cut", len(other.bars), len(other.live()))
 	}
 }
