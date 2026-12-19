@@ -1696,10 +1696,16 @@ func (a *application) feedOf(sym string) market.Feed {
 }
 
 // hasSeconds is whether sym's feed has bars of seconds: Binance's spot
-// pairs alone, of all the feeds, have them (#113).
+// pairs, and China's futures once a 快期 account opens Shinnytech's (TqSdk)
+// to them, which sends bars of any number of seconds (#113).
 func (a *application) hasSeconds(sym string) bool {
-	_, ok := a.feedOf(sym).(market.Binance)
-	return ok
+	switch f := a.feedOf(sym).(type) {
+	case market.Binance:
+		return true
+	case *market.TqSdk:
+		return f.HasLogin()
+	}
+	return false
 }
 
 // secondsKey is whether key is a bar size of seconds.
