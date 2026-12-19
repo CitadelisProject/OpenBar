@@ -97,6 +97,16 @@ func TestEnglishShowsNoChinese(t *testing.T) {
 	look("script editor")
 	a.closeEditor(true)
 	tt.Key(0, ui.KeyEscape)
+	a.indList, a.indPage = true, indPageMine
+	look("my scripts")
+	a.openScriptImport()
+	a.urlImport.URL = "file:///x.pine"
+	a.fetchScript()
+	a.urlImport.Busy, a.urlImport.Err = false, lang.T("只能导入 http 或 https 链接")
+	a.urlImport.rev++
+	look("import from URL")
+	a.closeScriptImport()
+	a.indList = false
 
 	// Live trading: the exchange API dialog, the chart's bar with a
 	// position, an order and a protection order, its report, the

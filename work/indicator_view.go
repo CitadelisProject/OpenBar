@@ -1734,6 +1734,7 @@ func (a *application) customButtons(t *ui.Theme, k palette) {
 		ui.Button(lang.T("从剪贴板导入")).OnClick(func() {
 			a.importClipboard()
 		})
+		ui.Button(lang.T("从 URL / Gist 导入…")).OnClick(a.openScriptImport)
 		ui.Button(lang.T("打开文件夹")).OnClick(func() {
 			if dir := a.indicatorsDir(); dir != "" {
 				os.MkdirAll(dir, 0o755)

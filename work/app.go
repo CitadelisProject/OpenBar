@@ -155,6 +155,8 @@ type application struct {
 	trading                          tradingState
 	realTrade                        realTradingState
 	autoAccounts                     map[string]*autoAccountState // strategy accounts, keyed by profile ID
+	secFeeds                         map[string]*securityFeed     // request.security's bars of other markets and bar sizes, by "symbol interval"
+	secRev                           int                          // grows as any of them changes
 
 	searchIdx         int
 	searchReveal      bool
@@ -312,6 +314,10 @@ type application struct {
 	news    newsState
 	cal     calendarState
 
+	// Scripts taken from a link: see script_import.go.
+	urlImport scriptImport
+	scripts   *scriptFetcher
+
 	// Loopback-only local AI / agent HTTP JSON bridge: see agent_api.go.
 	api     *localAPIServer
 	apiErr  string
@@ -382,6 +388,7 @@ func newApplication(set settings, file string, bin market.Binance, post func(fun
 		indAlertSeen:   map[int64]bool{},
 		indAlertSeries: map[int64]*series{},
 		webhookHTTP:    &http.Client{Timeout: 15 * time.Second},
+		scripts:        newScriptFetcher(),
 		news:           newsState{HTTP: bin.HTTP, URL: yahooNewsURL},
 		cal:            calendarState{HTTP: bin.HTTP, URL: calendarURL},
 		notifyDesktop:  func(string, string) {},
