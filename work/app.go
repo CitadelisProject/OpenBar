@@ -303,6 +303,12 @@ type application struct {
 	notesFocus bool
 	noteID     int64
 
+	// The chart's sharing, its market's news and the week's economic
+	// calendar: see share.go, news.go and calendar.go.
+	sharing shareState
+	news    newsState
+	cal     calendarState
+
 	// Loopback-only local AI / agent HTTP JSON bridge: see agent_api.go.
 	api     *localAPIServer
 	apiErr  string
@@ -372,6 +378,8 @@ func newApplication(set settings, file string, bin market.Binance, post func(fun
 		indAlertSeen:   map[int64]bool{},
 		indAlertSeries: map[int64]*series{},
 		webhookHTTP:    &http.Client{Timeout: 15 * time.Second},
+		news:           newsState{HTTP: bin.HTTP, URL: yahooNewsURL},
+		cal:            calendarState{HTTP: bin.HTTP, URL: calendarURL},
 		notifyDesktop:  func(string, string) {},
 		copyText:       func(string) {},
 		copyImage:      func([]byte) error { return errors.New("no clipboard") },

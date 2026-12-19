@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +104,26 @@ func TestEnglishShowsNoChinese(t *testing.T) {
 	a.openTrading()
 	look("exchange API")
 	a.closeTrading()
+
+	// Sharing the chart, its market's news in each state, the calendar.
+	a.openShare()
+	a.copyShareLink()
+	look("share chart")
+	a.sharing.Open = false
+	a.openNews()
+	look("symbol news loading")
+	for _, n := range []newsState{{Err: "HTTP 503"}, {Items: []newsItem{}}, {Items: []newsItem{{Title: "Bitcoin rallies", Link: "https://example.com", At: time.Now().Add(-time.Hour)}}}} {
+		a.news.Loading, a.news.Err, a.news.Items = false, n.Err, n.Items
+		a.news.rev++
+		a.publishUI()
+		look("symbol news " + strconv.Itoa(len(n.Items)) + n.Err)
+	}
+	a.news.Open = false
+	a.cal.Events, a.cal.at = []econEvent{{At: time.Now(), Currency: "USD", Title: "CPI m/m", Impact: impactHigh}}, time.Now()
+	a.openCalendar()
+	look("economic calendar")
+	a.cal.Open = false
+	a.publishUI()
 	s := &a.realTrade
 	s.On = true
 	s.Symbol, s.Chart = "BTCUSDT", a.symbol

@@ -55,6 +55,7 @@ func testApp() *application { return testAppFrom(defaultSettings()) }
 func testAppFrom(set settings) *application {
 	a := newApplication(set, "", market.Binance{HTTP: offlineHTTP}, func(f func()) { f() })
 	a.yahoo.HTTP = offlineHTTP
+	a.news.HTTP, a.cal.HTTP = offlineHTTP, offlineHTTP
 	a.east.HTTP = offlineHTTP
 	a.tv.HTTP = offlineHTTP
 	a.webhookHTTP = offlineHTTP

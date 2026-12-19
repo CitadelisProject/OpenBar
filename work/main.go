@@ -95,6 +95,20 @@ func main() {
 		}
 		return os.ReadFile(paths[0])
 	}
+	a.sharing.saveFile = func(name string, data []byte) (string, error) {
+		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: win, Title: lang.T("导出快照文件"), DefaultPath: name, Filters: jsonFiles})
+		if err != nil || path == "" {
+			return "", err
+		}
+		return path, os.WriteFile(path, data, 0o644)
+	}
+	a.sharing.openFile = func() ([]byte, error) {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: lang.T("导入快照文件"), Filters: jsonFiles})
+		if err != nil || len(paths) == 0 {
+			return nil, err
+		}
+		return os.ReadFile(paths[0])
+	}
 	a.syncer.pickDir = func() (string, error) {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: lang.T("选择同步文件夹"), Directory: true, CreateDirectories: true})
 		if err != nil || len(paths) == 0 {
