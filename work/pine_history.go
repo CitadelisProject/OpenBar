@@ -1,33 +1,17 @@
 package main
 
-import (
-	"candle/pine"
-	"sort"
-)
-
 const maxPineHistoryPages = 20
 
 func (c *cell) resetPineHistory() {
 	c.pineHistoryFrom, c.pineHistoryPages, c.pineHistoryStopped = 0, 0, false
 }
 
-func (a *application) pineHistoryError() bool {
-	bars, _ := a.displayBars()
-	for _, ind := range a.indicators {
-		k, ok := kindOf(ind.Kind)
-		s := a.series[ind.ID]
-		if !ok || k.script == nil || k.script.IsStrategy || s == nil || s.vm == nil {
-			continue
-		}
-		if err, ok := s.vm.Err.(*pine.RunError); ok && err.ArrayIndexOutOfBounds && err.Bar == len(bars)-1 {
-			return true
-		}
-	}
-	return false
-}
-
+// recoverPineHistory asks for the page before the first bar for an
+// indicator whose array ran past its end on the newest bar, up to
+// maxPineHistoryPages pages; not in a replay, whose cut counts from the first
+// bar, nor on Renko.
 func (a *application) recoverPineHistory() {
-	if a.replay.active || a.set.Chart.Type == "renko" || a.loading || a.older || len(a.bars) == 0 || a.ctx.Err() != nil || a.pineHistoryStopped || !a.pineHistoryError() {
+	if a.replay.active || a.set.Chart.Type == "renko" || a.loading || a.older || len(a.bars) == 0 || a.ctx.Err() != nil || a.pineHistoryStopped {
 		return
 	}
 	before := a.bars[0].T
@@ -39,7 +23,7 @@ func (a *application) recoverPineHistory() {
 		return
 	}
 	a.pineHistoryFrom, a.older = before, true
-	c, ctx, gen, sym, iv, feed := a.cell, a.ctx, a.gen, a.symbol, intradayOf(a.interval), a.barFeed(a.symbol)
+	c, ctx, gen, sym, iv, feed := a.cell, a.ctx, a.gen, a.symbol, a.interval, a.barFeed(a.symbol)
 	a.spawn(func() {
 		got, err := feed.Klines(ctx, sym, iv, before-1, fullPageBars)
 		a.postStream(sym, c, func() {
@@ -58,12 +42,11 @@ func (a *application) recoverPineHistory() {
 				if err != nil {
 					return
 				}
-				got = got[:sort.Search(len(got), func(i int) bool { return got[i].T >= before })]
-				if len(got) == 0 {
+				a.olderCame(got, nil)
+				if a.bars[0].T == before { // nothing before the first bar came
 					a.pineHistoryStopped = true
 					return
 				}
-				a.olderCame(got, nil)
 				a.refreshIndicator()
 			})
 		})

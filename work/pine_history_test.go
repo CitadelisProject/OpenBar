@@ -268,7 +268,7 @@ func TestPineHistoryNetworkBudget(t *testing.T) {
 }
 
 func TestPineHistorySkipsReplayStrategyAndOtherErrors(t *testing.T) {
-	for _, mode := range []string{"replay", "strategy", "other error", "first bar", "renko"} {
+	for _, mode := range []string{"replay", "strategy", "other error", "first bar", "renko", "v5 negative index"} {
 		t.Run(mode, func(t *testing.T) {
 			src := pineHistoryScript
 			if mode == "strategy" {
@@ -282,6 +282,9 @@ plot(close)`
 			}
 			if mode == "first bar" {
 				src = strings.Replace(pineHistoryInvalidScript, "barstate.islast", "barstate.isfirst", 1)
+			}
+			if mode == "v5 negative index" { // out of range before v6 however long the array
+				src = strings.Replace(pineHistoryInvalidScript, "values.get(1)", "values.get(-1)", 1)
 			}
 			a, ind := pineHistoryApp(t, src)
 			if mode == "renko" {
@@ -337,5 +340,24 @@ func TestPineHistoryIgnoresStalePage(t *testing.T) {
 				t.Fatal("stale page changed chart")
 			}
 		})
+	}
+}
+
+// A page overlapping the first bar is still a full one: scrolling left goes
+// on loading older bars after it.
+func TestPineHistoryOverlappingPageKeepsOlderLoading(t *testing.T) {
+	a, ind := pineHistoryApp(t, pineHistoryInvalidScript)
+	bars := pineHistoryBars()
+	rt := &pineHistoryTransport{page: pineHistoryPageTransport{bars: bars[2010:3010]}, noNew: true}
+	a.bin.HTTP = &http.Client{Transport: rt}
+	var jobs []func()
+	a.spawn = func(fn func()) { jobs = append(jobs, fn) }
+	tt := pineHistoryTester(a)
+	defer tt.Close()
+	requirePineHistoryError(t, a.seriesFor(ind))
+	jobs[0]()
+	tt.Frame()
+	if len(a.bars) != 1990 || a.bars[0].T != bars[2010].T || a.atStart {
+		t.Fatalf("bars=%d atStart=%v", len(a.bars), a.atStart)
 	}
 }

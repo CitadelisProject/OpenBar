@@ -313,8 +313,10 @@ func (m *Machine) Bars() int { return m.n }
 
 // RunError is a problem met running a script, on a bar.
 type RunError struct {
-	Bar                   int
-	Msg                   string
+	Bar int
+	Msg string
+	// ArrayIndexOutOfBounds is an index past an array that more elements,
+	// as from more bars, could reach.
 	ArrayIndexOutOfBounds bool
 }
 
