@@ -33,8 +33,13 @@ type settings struct {
 	Chart      style
 	Drawings   map[string][]drawing // by market
 	DrawColors []hexColor           `json:",omitempty"`
-	Magnet     bool
-	AutoUpdate bool // check for a new version now and then
+	// Magnet snaps drawings' points to prices, weak or, with StrongMagnet,
+	// strong; SnapIndicators to the overlays' values too. Both are kept
+	// with the magnet off, for when it comes back on.
+	Magnet         bool
+	StrongMagnet   bool `json:",omitempty"`
+	SnapIndicators bool `json:",omitempty"`
+	AutoUpdate     bool // check for a new version now and then
 	// FuturesRTH shows futures' intraday bars in the regular trading hours
 	// only (RTH), not the whole electronic session (ETH).
 	FuturesRTH bool `json:",omitempty"`

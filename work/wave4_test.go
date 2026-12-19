@@ -81,7 +81,7 @@ func TestCallout(t *testing.T) {
 	tt := newTester(a, false)
 	pickTextTool(t, tt, "标注")
 	m := a.mapper()
-	want := []point{m.snap(300, 260, false), m.snap(460, 140, false)}
+	want := []point{m.snap(300, 260, magnet{}), m.snap(460, 140, magnet{})}
 	clickPlot(tt, a, 300, 260)
 	clickPlot(tt, a, 460, 140)
 	tt.Frame()
@@ -809,7 +809,7 @@ func TestWave4English(t *testing.T) {
 	for _, kind := range []string{"arrow_up", "arrow_down", "callout", "brush"} {
 		d := a.newDrawing(kind, a.newID(), 2)
 		m := a.mapper()
-		d.Pts = []point{m.snap(200, 200, false), m.snap(400, 300, false)}
+		d.Pts = []point{m.snap(200, 200, magnet{}), m.snap(400, 300, magnet{})}
 		if kind == "arrow_up" || kind == "arrow_down" {
 			d.Pts = d.Pts[:1]
 		}

@@ -181,6 +181,7 @@ type application struct {
 	textMenu           bool
 	lineMenu, projMenu bool
 	brushMenu, fibMenu bool // and those under 画笔 and 斐波那契回撤
+	magnetMenu         bool // the magnet's: weak, strong, to indicators
 	// The object tree: open.
 	treeOpen bool
 
