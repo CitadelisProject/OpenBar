@@ -38,6 +38,7 @@ const (
 	dragSep      // the line above an indicator's pane
 	dragPaneAxis // an indicator's pane's price axis
 	dragMeasure  // the measure being stretched
+	dragPaper    // a paper position's stop-loss or take-profit (grab)
 )
 
 // application is the window's state. Everything here belongs to the main

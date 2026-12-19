@@ -129,7 +129,7 @@ func TestReplayStepsSmallerBars(t *testing.T) {
 	}
 
 	click(t, tt, "买入")
-	if p := r.sim.Pos; p.Side != 1 || p.Entry != q[1].C || p.Time != q[1].T {
+	if p := r.sim.only(); p.Side != 1 || p.Entry != q[1].C || p.Time != q[1].T {
 		t.Fatalf("bought inside the hour: %+v, want %v at %d", p, q[1].C, q[1].T)
 	}
 	if a.replayStep(-1) || r.subCut != slices.IndexFunc(r.sub, func(b market.Bar) bool { return b.T == q[1].T }) {

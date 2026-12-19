@@ -85,6 +85,11 @@ type cell struct {
 	// The bar replay: the chart cut at a bar of the past and stepped on.
 	replay replayState
 
+	// The paper positions' tags as the last frame drew them, and the stop
+	// of one being dragged.
+	paperHits []paperHit
+	grab      paperGrab
+
 	// What waits for the bars: a range of the bottom bar's to fit, by
 	// key, and a time to go to (Unix ms, 0 for none).
 	pendingFit string

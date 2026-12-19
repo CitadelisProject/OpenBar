@@ -721,15 +721,22 @@ func (a *application) chart(t *ui.Theme, k palette) {
 			// pointer hides and the chart draws a dot where it is, as TradingView's
 			// dot cursor. Dragged off the chart, it is the arrow.
 			dot = false
+			tag, _ := a.paperHitAt(hx, hy)
+			tagPart := tag.part
 			switch {
 			case a.drag == dragSep || a.drag == dragNone && over && len(a.bars) > 0 && a.sepAt(hy) >= 0:
 				cursor = mygostyle.CursorResizeRow
 			case a.drag == dragDrawing || a.drag == dragChart && math.Hypot(float64(hx-a.pressX), float64(hy-a.pressY)) > 3:
 				dot = true
-			case a.drag == dragAxis || a.drag == dragPaneAxis || (len(a.bars) > 0 && hx > a.plotW && hy < a.boxH-timeH):
+			case a.drag == dragAxis || a.drag == dragPaneAxis || a.drag == dragPaper || (len(a.bars) > 0 && hx > a.plotW && hy < a.boxH-timeH):
 				cursor = mygostyle.CursorResizeNS
 			case len(a.bars) == 0 || hx > a.plotW:
 				cursor = mygostyle.CursorDefault
+			case a.drag == dragNone && over && a.tool == "" && a.creating == nil && tagPart != partNone:
+				cursor = mygostyle.CursorPointer
+				if tagPart == partSL || tagPart == partTP {
+					cursor = mygostyle.CursorResizeNS
+				}
 			case a.tool == "" && a.creating == nil && over && hy < a.plotH && a.mapReady():
 				if d, h := a.hitDrawing(a.mapper(), hx, hy); h >= 0 {
 					dot = true
@@ -1264,7 +1271,7 @@ func (a *application) chartInput(ev ui.PointerEvent) bool {
 		a.cutAt(a.rawBarIndex(a.hoverBar(ev.X, ev.Y, true)))
 		return true
 	}
-	if a.paneInput(ev) || a.drawInput(ev, !onAxis && inMain) {
+	if a.paperInput(ev) || a.paneInput(ev) || a.drawInput(ev, !onAxis && inMain) {
 		return true
 	}
 
