@@ -347,12 +347,6 @@ func (a *application) toolbarLeft(t *ui.Theme, k palette) {
 	divider(k)
 	a.intervalBar(t, k)
 	divider(k)
-	if market.IsAShare(a.symbol) {
-		ui.DynamicOn(modelValue(a, func() market.AShareSource { return a.set.AShareSource }).Get, func(market.AShareSource) {
-			a.ashareSourceButton(t, k)
-		})
-		divider(k)
-	}
 	ui.DynamicOn(modelValue(a, func() string { return a.set.Chart.Type }).Get, func(string) { a.chartTypeButton(t, k) })
 	divider(k)
 	if hasSessions(a.symbol) { // ETH or RTH
@@ -363,8 +357,14 @@ func (a *application) toolbarLeft(t *ui.Theme, k palette) {
 			return a.set.FuturesRTH
 		}).Get, func(bool) { a.sessionButtons(t, k) })
 		divider(k)
-	} else if in, _ := market.InstrumentOf(a.symbol); market.IsEastmoney(a.symbol) && !in.Index { // 前复权 or 不复权
-		ui.DynamicOn(modelValue(a, func() [2]bool { return [2]bool{a.set.Unadjusted, a.tdxPrices(a.symbol)} }).Get, func([2]bool) { a.adjustButtons(t, k) })
+	} else if market.IsEastmoney(a.symbol) {
+		type priceSettings struct {
+			source     market.AShareSource
+			adjustment market.PriceAdjustment
+		}
+		ui.DynamicOn(modelValue(a, func() priceSettings {
+			return priceSettings{a.set.AShareSource, a.set.Adjustment}
+		}).Get, func(priceSettings) { a.priceControls() })
 		divider(k)
 	}
 	a.indicatorsButton(t, k)
@@ -417,7 +417,7 @@ func (a *application) zoomShortcuts() {
 func (a *application) lastPrice() (last, from, chg float64, ok, moved bool) {
 	q, hasQ := a.quotes[a.symbol]
 	last, ok = q.Last, hasQ
-	if bars := a.live(); len(bars) > 0 && (!hasQ || a.fresherThanQuote(bars[len(bars)-1])) {
+	if bars := a.live(); len(bars) > 0 && a.barPricesAreQuotes(a.symbol, a.interval) && (!hasQ || a.fresherThanQuote(bars[len(bars)-1])) {
 		last, ok = bars[len(bars)-1].C, true
 	}
 	chg, moved = a.change(a.symbol, q)
@@ -431,7 +431,7 @@ func (a *application) lastPrice() (last, from, chg float64, ok, moved bool) {
 // its day at 317.18), and its pre-market's and after-hours' bars are not
 // its regular price.
 func (a *application) fresherThanQuote(b market.Bar) bool {
-	if a.rth() {
+	if !a.barPricesAreQuotes(a.symbol, a.interval) || a.rth() {
 		return false
 	}
 	if !market.IsUSStock(a.symbol) {
@@ -518,26 +518,6 @@ func (a *application) sessionButtons(t *ui.Theme, k palette) {
 		}
 		a.save()
 		a.reopen(hasSessions)
-	})
-}
-
-// adjustButtons choose how an A share's or a Hong Kong stock's days, weeks
-// and months are priced: adjusted for dividends and splits from the newest
-// back (前复权), as Chinese apps show them, or as traded. Minutes are as
-// traded either way, and an index is never adjusted.
-func (a *application) adjustButtons(t *ui.Theme, k palette) {
-	opts := [2]pairOption{
-		{lang.T("前复权"), lang.T("前复权：按分红送转从最新一根往前调整日线、周线和月线，国内行情软件默认如此"), false},
-		{lang.T("不复权"), lang.T("不复权：日线、周线和月线是当时实际成交的价格"), true},
-	}
-	off, tip := a.intervalMs() < 86_400_000, lang.T("分钟和小时 K 线本来就不复权，两种都一样")
-	if a.tdxPrices(a.symbol) {
-		off, tip = true, lang.T("通达信 K 线使用不复权价格")
-	}
-	a.pairButtons(t, k, a.unadjusted(a.symbol), opts, off, tip, func() {
-		a.set.Unadjusted = !a.set.Unadjusted
-		a.save()
-		a.reopen(market.IsEastmoney)
 	})
 }
 

@@ -310,12 +310,17 @@ func (e Eastmoney) eastKlines(ctx context.Context, in Instrument, p eastPlan, en
 	return bars, nil
 }
 
-// klines asks for lmt of in's bars of klt dated up to day (YYYYMMDD),
-// adjusted for dividends and splits from the newest back (前复权), as Chinese
-// apps show them, unless Raw.
+// klines asks for lmt of in's bars of klt dated up to day (YYYYMMDD).
 func (e Eastmoney) klines(ctx context.Context, in Instrument, klt int, day string, lmt int) ([]Bar, error) {
+	unit := byte('m')
+	if klt >= 101 {
+		unit = 'd'
+	}
 	fqt := "1"
-	if e.Raw {
+	switch e.EffectiveAdjustment(in.ID, Interval{N: 1, Unit: unit}) {
+	case AdjustmentBackward:
+		fqt = "2"
+	case AdjustmentNone:
 		fqt = "0"
 	}
 	q := url.Values{

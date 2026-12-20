@@ -207,7 +207,10 @@ func (e Eastmoney) tencentDays(ctx context.Context, in Instrument, unit string, 
 		day = time.UnixMilli(end).In(in.Loc).Format("2006-01-02")
 	}
 	fq := "qfq"
-	if e.Raw {
+	switch e.EffectiveAdjustment(in.ID, Interval{N: 1, Unit: map[string]byte{"day": 'd', "week": 'w', "month": 'M'}[unit]}) {
+	case AdjustmentBackward:
+		fq = "hfq"
+	case AdjustmentNone:
 		fq = ""
 	}
 	var out []Bar
@@ -217,9 +220,9 @@ func (e Eastmoney) tencentDays(ctx context.Context, in Instrument, unit string, 
 		if err != nil {
 			return nil, err
 		}
-		raw := f[fq+unit] // a stock's adjusted; an index's never are
-		if raw == nil {
-			raw = f[unit]
+		raw := f[fq+unit]
+		if len(raw) == 0 || strings.TrimSpace(string(raw)) == "null" {
+			return nil, fmt.Errorf("tencent %s: no %s bars", code, fq+unit)
 		}
 		rows, err := tencentRows(raw)
 		if err != nil {

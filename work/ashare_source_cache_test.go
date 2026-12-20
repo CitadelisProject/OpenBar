@@ -18,6 +18,9 @@ func TestAShareSourcePortableCachesStaySeparate(t *testing.T) {
 	for i, source := range []market.AShareSource{market.AShareAuto, market.AShareEastmoney, market.AShareTencent, market.AShareTDX} {
 		a.chooseAShareSource(source)
 		key := klineCacheKeyOf(a, "SSE:600795")
+		if source == market.AShareAuto && (key.Source != "Eastmoney" || key.Profile != "adjusted") {
+			t.Fatalf("Auto lost the original default cache: %+v", key)
+		}
 		key.Interval = "1m"
 		file := key.path(root)
 		if paths[file] {

@@ -105,8 +105,11 @@ func (a *application) klineProfile(sym string) (source, kind, profile string) {
 				source = "TDX"
 			}
 		}
-		if a.unadjusted(sym) {
+		switch a.priceAdjustment(sym, "1d") {
+		case market.AdjustmentNone:
 			profile = "unadjusted"
+		case market.AdjustmentBackward:
+			profile = "backward-adjusted"
 		}
 	case market.IsCnFuture(sym):
 		source, kind, profile = "Shinnytech", "futures", "default"

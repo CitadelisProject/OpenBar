@@ -205,7 +205,7 @@ func TestEastmoneyKlines(t *testing.T) {
 	if got := times(one, shanghai); !slices.Equal(got, []string{"10-29 09:30", "10-29 13:00"}) || one[0].V != 120000 || one[0].O != 5.30 || one[0].C != 5.31 || one[0].H != 5.32 || one[0].L != 5.29 {
 		t.Fatalf("1m: %v %+v", got, one)
 	}
-	if a := f.last(); !strings.Contains(a, "secid=1.600795") || !strings.Contains(a, "klt=1&lmt=400") || !strings.Contains(a, "fqt=1") {
+	if a := f.last(); !strings.Contains(a, "secid=1.600795") || !strings.Contains(a, "klt=1&lmt=400") || !strings.Contains(a, "fqt=0") {
 		t.Fatalf("asked %s", a)
 	}
 	for _, c := range []struct {

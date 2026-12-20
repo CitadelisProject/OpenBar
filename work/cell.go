@@ -282,8 +282,13 @@ func (a *application) feedKey(sym, iv string) string {
 	if market.IsUSStock(sym) && a.set.StocksETH {
 		key += " eth"
 	}
-	if market.IsEastmoney(sym) && a.unadjusted(sym) {
-		key += " raw"
+	if market.IsEastmoney(sym) {
+		switch a.priceAdjustment(sym, iv) {
+		case market.AdjustmentNone:
+			key += " raw"
+		case market.AdjustmentBackward:
+			key += " hfq"
+		}
 	}
 	if market.IsAShare(sym) && a.set.AShareSource != market.AShareAuto {
 		key += " " + string(a.set.AShareSource)

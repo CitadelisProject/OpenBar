@@ -22,6 +22,7 @@ import (
 // without a proxy, in a tenth of a second.
 type Eastmoney struct {
 	AShareSource AShareSource
+	Adjustment   PriceAdjustment
 	HTTP         *http.Client
 	Base         string        // the search's; "" Eastmoney's
 	His          string        // the bars'; "" Eastmoney's
@@ -35,8 +36,7 @@ type Eastmoney struct {
 	// TDX overrides their address, including for local TCP tests.
 	MinuteHistory bool
 	TDX           string
-	// Raw asks for days, weeks and months as traded (不复权), not adjusted
-	// for dividends and splits from the newest back (前复权).
+	// Raw overrides Adjustment for callers using the legacy unadjusted option.
 	Raw bool
 }
 
