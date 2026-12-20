@@ -309,7 +309,11 @@ func TestAdjustButtons(t *testing.T) {
 		t.Fatalf("raw before 不复权 was picked: %v, feed %q", e.Raw, a.share.key)
 	}
 	gen := a.gen
-	click(t, tt, "不复权")
+	if _, ok := tt.Find("不复权"); ok {
+		click(t, tt, "不复权")
+	} else {
+		click(t, tt, "前复权")
+	}
 	if e := a.barFeed("SSE:600795").(market.Eastmoney); !a.set.Unadjusted || a.gen == gen || !e.Raw || a.share.key != "SSE:600795 1d raw" {
 		t.Fatalf("不复权: set %v, reloaded %v, raw %v, feed %q", a.set.Unadjusted, a.gen != gen, e.Raw, a.share.key)
 	}
@@ -317,7 +321,11 @@ func TestAdjustButtons(t *testing.T) {
 	a.open("SSE:600795", "1h")
 	tt.Frame()
 	tt.Frame()
-	click(t, tt, "前复权")
+	if _, ok := tt.Find("前复权"); ok {
+		click(t, tt, "前复权")
+	} else {
+		click(t, tt, "不复权")
+	}
 	if !a.set.Unadjusted {
 		t.Fatal("前复权 switched on an A share's hours")
 	}

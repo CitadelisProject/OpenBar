@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"candle/market"
 	"candle/secret"
 )
 
@@ -52,6 +53,7 @@ type settings struct {
 	// Unadjusted shows A shares' and Hong Kong's days, weeks and months as
 	// traded (不复权), not adjusted from the newest back (前复权).
 	Unadjusted bool `json:",omitempty"`
+	AShareSource market.AShareSource `json:",omitempty"`
 	// TqUser and TqPass are the 快期 account China's futures come with.
 	// With a credential store (vault) the file keeps the password there:
 	// TqPassIn names it, TqPass blank. In memory TqPassIn is set only while
@@ -377,6 +379,7 @@ func parseSettings(data []byte) settings {
 	saved.Charts = nil
 	json.Unmarshal(data, &saved)
 	s := saved.settings
+	s.AShareSource = s.AShareSource.Normalized()
 	s.KlineCacheMB = normalizedKlineCacheMB(s.KlineCacheMB)
 	if len(s.Charts) == 0 {
 		s.Charts = []chartSettings{{Symbol: saved.Symbol, Interval: saved.Interval, Indicators: saved.Indicators}}

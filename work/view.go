@@ -347,6 +347,12 @@ func (a *application) toolbarLeft(t *ui.Theme, k palette) {
 	divider(k)
 	a.intervalBar(t, k)
 	divider(k)
+	if market.IsAShare(a.symbol) {
+		ui.DynamicOn(modelValue(a, func() market.AShareSource { return a.set.AShareSource }).Get, func(market.AShareSource) {
+			a.ashareSourceButton(t, k)
+		})
+		divider(k)
+	}
 	ui.DynamicOn(modelValue(a, func() string { return a.set.Chart.Type }).Get, func(string) { a.chartTypeButton(t, k) })
 	divider(k)
 	if hasSessions(a.symbol) { // ETH or RTH
@@ -358,7 +364,7 @@ func (a *application) toolbarLeft(t *ui.Theme, k palette) {
 		}).Get, func(bool) { a.sessionButtons(t, k) })
 		divider(k)
 	} else if in, _ := market.InstrumentOf(a.symbol); market.IsEastmoney(a.symbol) && !in.Index { // 前复权 or 不复权
-		ui.DynamicOn(modelValue(a, func() bool { return a.set.Unadjusted }).Get, func(bool) { a.adjustButtons(t, k) })
+		ui.DynamicOn(modelValue(a, func() [2]bool { return [2]bool{a.set.Unadjusted, a.tdxPrices(a.symbol)} }).Get, func([2]bool) { a.adjustButtons(t, k) })
 		divider(k)
 	}
 	a.indicatorsButton(t, k)
@@ -524,7 +530,11 @@ func (a *application) adjustButtons(t *ui.Theme, k palette) {
 		{lang.T("前复权"), lang.T("前复权：按分红送转从最新一根往前调整日线、周线和月线，国内行情软件默认如此"), false},
 		{lang.T("不复权"), lang.T("不复权：日线、周线和月线是当时实际成交的价格"), true},
 	}
-	a.pairButtons(t, k, a.set.Unadjusted, opts, a.intervalMs() < 86_400_000, lang.T("分钟和小时 K 线本来就不复权，两种都一样"), func() {
+	off, tip := a.intervalMs() < 86_400_000, lang.T("分钟和小时 K 线本来就不复权，两种都一样")
+	if a.tdxPrices(a.symbol) {
+		off, tip = true, lang.T("通达信 K 线使用不复权价格")
+	}
+	a.pairButtons(t, k, a.unadjusted(a.symbol), opts, off, tip, func() {
 		a.set.Unadjusted = !a.set.Unadjusted
 		a.save()
 		a.reopen(market.IsEastmoney)

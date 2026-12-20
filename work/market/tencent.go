@@ -37,6 +37,8 @@ func (e Eastmoney) tencent() (bars, prices string) {
 	switch {
 	case e.Tencent != "":
 		return e.Tencent, e.Tencent
+	case e.AShareSource.Normalized() == AShareTencent:
+		return cmp.Or(e.His, tencentWeb), cmp.Or(e.Push, tencentPrices)
 	case e.His == "" && e.Push == "":
 		return tencentWeb, tencentPrices
 	}
@@ -166,7 +168,7 @@ func (e Eastmoney) tencentGet(ctx context.Context, path, code string) (map[strin
 	// ifzq.gtimg.cn trips Tencent's 501 WAF on fqkline/get, while
 	// web.ifzq.gtimg.cn 301-redirects mkline to an unreachable host; each
 	// path goes to the host Tencent serves it from.
-	if e.Tencent == "" && strings.HasPrefix(path, "/appstock/app/kline/mkline") {
+	if e.Tencent == "" && !(e.AShareSource.Normalized() == AShareTencent && e.His != "") && strings.HasPrefix(path, "/appstock/app/kline/mkline") {
 		base = tencentBars
 	}
 	body, err := get(ctx, e.HTTP, base+path)
@@ -259,7 +261,7 @@ func (e Eastmoney) tencentMinutes(ctx context.Context, in Instrument, unit strin
 	for n := 0; more && len(rs) < rows && n < tencentPages; n++ {
 		f, err := e.tencentGet(ctx, fmt.Sprintf("/appstock/app/kline/mkline?param=%s,%s,%s,%d", code, unit, before, page), code)
 		if err != nil {
-			if len(rs) > 0 { // the older pages another time
+			if len(rs) > 0 && e.AShareSource.Normalized() != AShareTencent { // the older pages another time
 				break
 			}
 			return nil, false, err

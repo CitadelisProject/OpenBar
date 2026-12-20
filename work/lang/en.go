@@ -2,6 +2,14 @@ package lang
 
 // en is OpenBar's words in English, by their Chinese.
 var en = map[string]string{
+	"A 股数据源":    "A-share data source",
+	"腾讯行情":      "Tencent Finance",
+	"通达信":       "TDX",
+	"沪深 A 股与指数": "Shanghai and Shenzhen stocks and indices",
+	"切换所有 A 股图表的 K 线和报价数据源": "Switch the candle and quote source for every A-share chart",
+	"通达信 K 线使用不复权价格":        "TDX candles use unadjusted prices",
+	"所有 A 股图表的周期、实时 K 线和报价都跟随此选项。自动模式优先东方财富，由腾讯和通达信补充历史；手动选择后只使用该数据源，失败时显示错误。港股不受影响。": "Every A-share chart follows this choice for all intervals, live candles and quotes. Auto prefers Eastmoney and supplements history with Tencent and TDX. Manual choices use only that source and show errors when it fails. Hong Kong is unaffected.",
+	"通达信支持分钟、小时、日、周、月 K 线，自定义周期由同一数据源合成。通达信 K 线使用不复权价格，历史长度以服务器实际返回为准。":               "TDX supports minute, hourly, daily, weekly and monthly candles. Custom intervals are grouped from the same source. TDX prices are unadjusted, and history is limited to what the server returns.",
 	"开仓已提交，等待交易所持仓确认后继续处理信号":         "Entry submitted; waiting for the exchange position to be confirmed before processing more signals",
 	"Webhook 记录读取失败，已暂停信号推送，请核对记录文件": "Webhook history could not be read. Signal delivery is paused; check the history file",
 	"旧持仓保护单仍在，后续下单已暂停；请核对并撤销残留保护单":   "Old position protection orders remain. Further orders are paused; verify and cancel the remaining protection orders.",

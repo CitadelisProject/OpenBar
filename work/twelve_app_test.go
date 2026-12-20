@@ -85,6 +85,8 @@ func TestTwelveDataSettings(t *testing.T) {
 	yahooKey := klineCacheKeyOf(a, "XETR:SAP")
 
 	openSettings(t, tt, "数据源")
+	tt.Wheel(testPoint(850, 500), 0, 300, false, 0)
+	tt.Frame()
 	click(t, tt, "Twelve Data API Key")
 	tt.Type("wrong")
 	tt.Frame()
@@ -107,6 +109,8 @@ func TestTwelveDataSettings(t *testing.T) {
 	}
 
 	openSettings(t, tt, "数据源")
+	tt.Wheel(testPoint(850, 500), 0, 300, false, 0)
+	tt.Frame()
 	click(t, tt, "优先用于外汇与延迟市场")
 	click(t, tt, "确认")
 	if a.twelve.Key != "my-key" {

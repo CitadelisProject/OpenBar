@@ -50,6 +50,9 @@ func (a *application) feedMeta(sym string) market.FeedMeta {
 	if a.twelveServes(sym) {
 		return market.TwelveMeta
 	}
+	if market.IsAShare(sym) && a.set.AShareSource != market.AShareAuto {
+		return market.FeedMeta{Source: a.set.AShareSource.Label()}
+	}
 	return market.FeedMetaOf(sym)
 }
 

@@ -254,6 +254,7 @@ type application struct {
 	oandaBefore      oandaSettings // the OANDA account as the settings opened, for 取消
 	beforeTq         [2]string
 	twelveBefore     twelveSettings // the Twelve Data account as the settings opened, for 取消
+	ashareBefore     market.AShareSource
 	twelveCheck      twelveCheck
 	beforeAPI        bool
 	beforeAPIPort    int
@@ -364,11 +365,12 @@ type application struct {
 }
 
 func newApplication(set settings, file string, bin market.Binance, post func(func())) *application {
+	set.AShareSource = set.AShareSource.Normalized()
 	set.Tabs = tabsOf(set) // settings from before the tabs have the one chart area
 	tq := &market.TqSdk{HTTP: bin.HTTP}
 	tq.SetLogin(set.TqUser, set.TqPass)
 	a := &application{
-		bin: bin, yahoo: market.NewYahoo(bin.HTTP), east: market.Eastmoney{HTTP: bin.HTTP}, tv: market.TVScan{HTTP: bin.HTTP},
+		bin: bin, yahoo: market.NewYahoo(bin.HTTP), east: market.Eastmoney{HTTP: bin.HTTP, AShareSource: set.AShareSource}, tv: market.TVScan{HTTP: bin.HTTP},
 		oanda:  market.Oanda{HTTP: bin.HTTP, Token: set.Oanda.Token, Account: set.Oanda.Account, Live: set.Oanda.Live},
 		bq:     market.Biquote{HTTP: bin.HTTP},
 		twelve: market.TwelveData{HTTP: bin.HTTP, Key: set.TwelveData.key()},
@@ -659,6 +661,7 @@ func (a *application) current() settings {
 	s := a.set
 	if a.editing {
 		s.Chart = a.before
+		s.AShareSource = a.ashareBefore
 	}
 	if a.indEditing {
 		s.Charts = slices.Clone(s.Charts)
@@ -1217,6 +1220,9 @@ func (a *application) follow(ctx context.Context, feed market.Feed, list []strin
 		mu.Unlock()
 		if len(batch) > 0 {
 			a.post(func() {
+				if ctx.Err() != nil {
+					return
+				}
 				maps.Copy(a.quotes, batch)
 				a.refreshWatch()
 				for _, t := range batch {
@@ -1778,7 +1784,7 @@ func (a *application) barFeedOf(sym string) market.Feed {
 	}
 	if market.IsEastmoney(sym) {
 		e := a.east
-		e.Raw = a.set.Unadjusted
+		e.Raw = a.unadjusted(sym)
 		return e
 	}
 	return a.feedOf(sym)
