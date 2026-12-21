@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -13,6 +16,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"candle/lang"
 	"candle/market"
 )
 
@@ -355,5 +359,91 @@ func TestSearchOffersB3Tickers(t *testing.T) {
 	}
 	if in, ok := market.InstrumentOf("BMFBOVESPA:PETR4"); !ok || in.Ticker != "PETR4.SA" {
 		t.Fatalf("PETR4: %+v", in)
+	}
+}
+
+// Pakistan's and Russia's markets (#159, #158): from the PSX's Data Portal
+// and the Moscow Exchange's ISS, in their own sections, their exchange,
+// currency and delay in the legend; the search finds the shares of their
+// lists by code and name, and the indices, and the exchange filter keeps
+// one exchange's.
+func TestPakistanAndRussia(t *testing.T) {
+	dir := t.TempDir()
+	a := testApp()
+	a.spawn = func(f func()) { f() }
+	a.icons.dir = dir
+	a.us.failed, a.nse.failed = time.Now(), time.Now()
+	a.psx.fetch = func(context.Context) ([]byte, error) {
+		return []byte(`[{"symbol":"HBL","name":"Habib Bank Limited","sectorName":"COMMERCIAL BANKS","isETF":false,"isDebt":false},` +
+			`{"symbol":"BAFLTFC6","name":"Bank Al-Falah(TFC6","sectorName":"BILLS AND BONDS","isETF":false,"isDebt":true}]`), nil
+	}
+	a.moex.fetch = func(context.Context) ([]byte, error) {
+		return []byte(`{"securities":{"columns":["SECID","LATNAME","MINSTEP","STATUS"],"data":[["SBER","Sberbank",0.01,"A"],["YDEX","YANDEX",0.5,"A"]]}}`), nil
+	}
+	a.loadStocks()
+	for _, f := range []string{"psx-symbols.json", "moex-symbols.json"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			t.Fatalf("%s not kept: %v", f, err)
+		}
+	}
+	for sym, want := range map[string]string{"PSX:HBL": "market.PSX", "PSX:KSE100": "market.PSX", "MOEX:SBER": "market.MOEX", "MOEX:IMOEX": "market.MOEX"} {
+		if got := fmt.Sprintf("%T", a.feedOf(sym)); got != want {
+			t.Errorf("%s from %s, want %s", sym, got, want)
+		}
+	}
+	for _, c := range []struct{ sym, section, venue, unit, after string }{
+		{"PSX:HBL", "pk", "巴基斯坦证券交易所 · PKR", "股", " Habib Bank Limited"},
+		{"PSX:KSE100", "pk", "巴基斯坦证券交易所 · PKR", "", " 巴基斯坦 KSE-100 指数"},
+		{"MOEX:SBER", "ru", "莫斯科交易所 · RUB · 晚 15 分钟", "股", " Sberbank"},
+		{"MOEX:IMOEX", "ru", "莫斯科交易所 · RUB", "", " 俄罗斯 MOEX 指数"},
+	} {
+		if s, v, u, af := sectionOf(c.sym), a.venue(c.sym), a.volumeUnit(c.sym), a.after(c.sym); s != c.section || v != c.venue || u != c.unit || af != c.after {
+			t.Errorf("%s: section %q, venue %q, unit %q, after %q", c.sym, s, v, u, af)
+		}
+	}
+	for q, want := range map[string]string{"hbl": "PSX:HBL", "habib": "PSX:HBL", "kse100": "PSX:KSE100", "sber": "MOEX:SBER", "yandex": "MOEX:YDEX", "imoex": "MOEX:IMOEX"} {
+		if hits := a.findings(q, 5); len(hits) == 0 || hits[0].Symbol != want {
+			t.Errorf("%s: %v", q, hits)
+		}
+	}
+	for _, c := range []struct{ q, kind, exchange, want string }{{"kse", "pk", "PSX", "PSX:KSE100"}, {"index", "ru", "MOEX", "MOEX:IMOEX"}} {
+		groups := a.searchGroups(searchFilter{c.q, c.kind, c.exchange})
+		if len(groups) != 1 || !slices.ContainsFunc(groups[0].hits, func(h market.Ticker) bool { return h.Symbol == c.want }) ||
+			slices.ContainsFunc(groups[0].hits, func(h market.Ticker) bool { return symbolExchange(h.Symbol) != c.exchange }) {
+			t.Errorf("%s under %s: %+v", c.q, c.exchange, groups)
+		}
+	}
+}
+
+// On the chart, in Chinese and in English: a Russian share 15 minutes late,
+// and the watchlist's Pakistan and Russia sections.
+func TestPakistanAndRussiaOnTheChart(t *testing.T) {
+	t.Cleanup(func() { lang.Set("") })
+	for _, c := range []struct {
+		lang string
+		want []string
+	}{
+		{"", []string{"  ·  1小时  ·  莫斯科交易所 · RUB · 晚 15 分钟", "延迟 15 分钟", "巴基斯坦股", "俄股", " 巴基斯坦 KSE-100 指数", " 俄罗斯 MOEX 指数"}},
+		{"en", []string{"  ·  1h  ·  MOEX · RUB · 15 min late", "Delayed 15m", "Pakistan", "Russia", " KSE-100 Index", " MOEX Russia Index"}},
+	} {
+		lang.Set(c.lang)
+		a := yahooApp("MOEX:SBER", "1h", 3_600_000)
+		a.set.Watch = []string{"PSX:HBL", "PSX:KSE100", "MOEX:SBER", "MOEX:IMOEX"}
+		for i, s := range a.set.Watch {
+			a.quotes[s] = market.Ticker{Symbol: s, Open: 100, Last: 101 + float64(i)}
+		}
+		tt := newTester(a, true)
+		for _, want := range c.want {
+			if !tt.HasText(want) {
+				t.Errorf("%q: no %q", c.lang, want)
+			}
+		}
+		if c.lang == "en" {
+			for _, s := range tt.Texts() {
+				if han(s) {
+					t.Errorf("Chinese in English: %q", s)
+				}
+			}
+		}
 	}
 }

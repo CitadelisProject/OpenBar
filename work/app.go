@@ -53,6 +53,8 @@ type application struct {
 	bq           market.Biquote    // biquote.io: forex, metals and CFDs, and coins
 	tq           *market.TqSdk     // China's futures, with a 快期 account
 	twelve       market.TwelveData // the pairs and the late markets, with the user's key in use
+	dps          market.PSX        // Pakistan's shares and indices, from the PSX's Data Portal
+	iss          market.MOEX       // Russia's shares and indices, from the Moscow Exchange's ISS
 	postModel    func(func())      // dispatch on the main thread without requesting a window frame
 	post         func(func())      // runs fn on the main thread
 	spawn        func(func())      // starts background work; the tests drop it
@@ -123,6 +125,8 @@ type application struct {
 	zhAsking       string                         // the query being asked
 	us             stockDir                       // the US stocks and ETFs, from Nasdaq's list
 	nse            stockDir                       // India's NSE shares, from the NSE's list
+	psx            stockDir                       // Pakistan's shares and funds, from the PSX's list
+	moex           stockDir                       // the Moscow Exchange's TQBR shares, from ISS's list
 	// oandaList are the markets the OANDA account has, read with its token;
 	// oandaKinds is the section of the search each is filed under.
 	oandaList    []market.Instrument
@@ -372,6 +376,8 @@ func newApplication(set settings, file string, bin market.Binance, post func(fun
 		oanda:  market.Oanda{HTTP: bin.HTTP, Token: set.Oanda.Token, Account: set.Oanda.Account, Live: set.Oanda.Live},
 		bq:     market.Biquote{HTTP: bin.HTTP},
 		twelve: market.TwelveData{HTTP: bin.HTTP, Key: set.TwelveData.key()},
+		dps:    market.PSX{HTTP: bin.HTTP},
+		iss:    market.MOEX{HTTP: bin.HTTP},
 		tq:     tq, post: post, file: file, set: set,
 		usFound: map[string][]market.Instrument{}, usNames: map[string]string{}, dayOpens: map[string]dayOpen{}, ext: map[string]extState{},
 		zhFound: map[string][]market.Instrument{}, zhNames: map[string]string{},
@@ -379,6 +385,10 @@ func newApplication(set settings, file string, bin market.Binance, post func(fun
 			fetch: func(ctx context.Context) ([]byte, error) { return market.USList(ctx, bin.HTTP) }},
 		nse: stockDir{file: "nse-symbols.csv", parse: market.ParseNSEList,
 			fetch: func(ctx context.Context) ([]byte, error) { return market.NSEList(ctx, bin.HTTP) }},
+		psx: stockDir{file: "psx-symbols.json", parse: market.ParsePSXList,
+			fetch: func(ctx context.Context) ([]byte, error) { return market.PSXList(ctx, bin.HTTP) }},
+		moex: stockDir{file: "moex-symbols.json", parse: market.ParseMOEXList,
+			fetch: func(ctx context.Context) ([]byte, error) { return market.MOEXList(ctx, bin.HTTP) }},
 		bqFetch:        func(ctx context.Context) ([]byte, error) { return market.BiquoteList(ctx, bin.HTTP) },
 		spawn:          func(f func()) { go f() },
 		infos:          map[string]market.Symbol{},
@@ -1283,7 +1293,7 @@ func (a *application) foundFor(query string) *foundCache {
 			in.Alias = q // found by the ticker as it was written
 			local = slices.Concat(local, []market.Instrument{in})
 		}
-		hits := searchAll(q, pairs, slices.Concat(local, a.oandaList, a.bqList, a.exnessList, a.nse.list), a.stocksFor(q), a.zhFound[q], math.MaxInt)
+		hits := searchAll(q, pairs, slices.Concat(local, a.oandaList, a.bqList, a.exnessList, a.nse.list, a.psx.list, a.moex.list), a.stocksFor(q), a.zhFound[q], math.MaxInt)
 		*f = foundCache{done: true, q: q, gen: a.searchGen, hits: hits, groups: groupHits(hits, a.oandaKinds, a.bqKinds)}
 	}
 	return f
@@ -1335,11 +1345,15 @@ type stockDir struct {
 	failed  time.Time // when the list last did not come
 }
 
-// loadStocks reads the lists of stocks, Nasdaq's and the NSE's.
+// loadStocks reads the lists of stocks: Nasdaq's, the NSE's, the PSX's and
+// the Moscow Exchange's.
 func (a *application) loadStocks() {
-	a.loadDir(&a.us)
-	a.loadDir(&a.nse)
+	for _, d := range a.stockDirs() {
+		a.loadDir(d)
+	}
 }
+
+func (a *application) stockDirs() []*stockDir { return []*stockDir{&a.us, &a.nse, &a.psx, &a.moex} }
 
 // loadDir reads d's list from the cache folder or, a week old or missing,
 // from the exchange, keeping the old one if the exchange does not answer.
@@ -1708,7 +1722,9 @@ var localMarkets = slices.Concat(market.Futures, market.CnFutures, market.Forex,
 // feedOf is where sym's bars come from: Twelve Data, with the user's key,
 // for the pairs and the markets Yahoo has late; Yahoo for CME futures, US, Korean
 // and Japanese stocks, the VIX, the Nikkei 225 and currency pairs, Eastmoney for A shares and Hong
-// Kong's, Shinnytech's (TqSdk) for China's futures, its exchange for a coin's.
+// Kong's, Shinnytech's (TqSdk) for China's futures, the PSX's Data Portal
+// for Pakistan's, the Moscow Exchange's ISS for Russia's, its exchange for a
+// coin's.
 func (a *application) feedOf(sym string) market.Feed {
 	switch {
 	case a.twelveServes(sym):
@@ -1725,6 +1741,10 @@ func (a *application) feedOf(sym string) market.Feed {
 		return a.bq
 	case market.IsExness(sym):
 		return a.exnessFeed()
+	case market.IsPSX(sym):
+		return a.dps
+	case market.IsMOEX(sym):
+		return a.iss
 	}
 	ex, _ := market.ExchangeOf(sym)
 	return ex.Feed(a.bin.HTTP, sym)
@@ -1807,6 +1827,10 @@ func byFeed(names []string) (groups [][]string) {
 			return "biquote"
 		case market.IsExness(n):
 			return "exness"
+		case market.IsPSX(n):
+			return "psx"
+		case market.IsMOEX(n):
+			return "moex"
 		}
 		ex, _ := market.ExchangeOf(n)
 		if market.IsPerp(n) {
@@ -1822,7 +1846,7 @@ func byFeed(names []string) (groups [][]string) {
 	for _, ex := range market.Exchanges {
 		order = append(order, ex.Name, ex.Name+".P")
 	}
-	for _, s := range append(order, "yahoo", "east", "cnfuture", "oanda", "biquote", "exness") {
+	for _, s := range append(order, "yahoo", "east", "cnfuture", "oanda", "biquote", "exness", "psx", "moex") {
 		if g := by[s]; len(g) > 0 {
 			groups = append(groups, g)
 		}
@@ -2188,7 +2212,7 @@ func (a *application) after(sym string) string {
 		return suffix(quote)
 	}
 	in := popularByID[sym]
-	for _, d := range []*stockDir{&a.us, &a.nse} {
+	for _, d := range a.stockDirs() {
 		if i, ok := d.byID[sym]; ok {
 			in = d.list[i]
 		}

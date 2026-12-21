@@ -196,13 +196,14 @@ func intradaySlots(sym string, at int64) int {
 }
 
 // dayMinutesOf is how many minutes the day of a bar at at trades: the
-// instrument's own, less its night's where no bar of the night's hours is a
-// night at all — a day beginning at its open, the evening before having held
-// none, as after a holiday. The bars are the only place that is written
-// down: the exchange's calendar would have to be, and is not.
+// instrument's own that day (a PSX Friday's, a MOEX weekend's), less its
+// night's where no bar of the night's hours is a night at all — a day
+// beginning at its open, the evening before having held none, as after a
+// holiday. The bars are the only place that is written down: the
+// exchange's calendar would have to be, and is not.
 func dayMinutesOf(in market.Instrument, at int64) int {
 	if in.Night <= 21*time.Hour { // no night session: nothing to leave out
-		return in.Minutes()
+		return in.DayMinutes(at)
 	}
 	loc := in.Loc
 	if loc == nil {
