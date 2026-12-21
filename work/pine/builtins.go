@@ -817,6 +817,9 @@ func init() {
 			if v.k == kStr {
 				return v, nil
 			}
+			if e := c.enums[v.obj]; e != nil { // its field's title
+				return cx{k: kStr, s: func(m *Machine) string { return e.title(v.f(m)) }}, nil
+			}
 			if !given(a[1]) || a[1].k != kStr {
 				return cx{k: kStr, s: func(m *Machine) string { return numText(v.f(m)) }}, nil
 			}
@@ -993,7 +996,7 @@ func init() {
 		}}
 	}
 	for name, kind := range map[string]string{"input.int": "int", "input.float": "float", "input.bool": "bool",
-		"input.source": "source", "input.string": "string", "input.color": "color", "input": "", "input.price": "float",
+		"input.source": "source", "input.string": "string", "input.enum": "enum", "input.color": "color", "input": "", "input.price": "float",
 		"input.timeframe": "timeframe", "input.session": "fixed", "input.symbol": "fixed", "input.text_area": "fixed", "input.time": "fixedNum"} {
 		builtinFuncs[name] = inputFn(kind)
 	}

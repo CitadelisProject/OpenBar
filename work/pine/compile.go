@@ -127,6 +127,7 @@ type compiler struct {
 	funcs   map[string]*funcS
 	methods map[string][]*funcS // by name, of each type they are of
 	types   map[string]*udt
+	enums   map[string]*enumT
 	held    []*variable // the vars of numbers: what they hold lives on to the next bar
 	global  *scope
 	depth   int  // functions being inlined
@@ -179,7 +180,7 @@ func Compile(src string) (*Script, error) {
 	if v := versionRE.FindStringSubmatch(src); v != nil {
 		s.Version, _ = strconv.Atoi(v[1])
 	}
-	c := &compiler{s: s, funcs: map[string]*funcS{}, methods: map[string][]*funcS{}, types: map[string]*udt{},
+	c := &compiler{s: s, funcs: map[string]*funcS{}, methods: map[string][]*funcS{}, types: map[string]*udt{}, enums: map[string]*enumT{},
 		global: &scope{vars: map[string]*variable{}}, lazy: s.Version >= 6, version: s.Version}
 	for name, f := range preludeFuncs() {
 		c.funcs[name] = f
@@ -193,10 +194,14 @@ func Compile(src string) (*Script, error) {
 				c.funcs[st.name] = st
 			}
 		case *typeS:
-			if c.types[st.name] != nil {
+			if c.types[st.name] != nil || c.enums[st.name] != nil {
 				return nil, errAt(st.t, "类型 %s 已经定义过了", st.name)
 			}
 			c.types[st.name] = &udt{name: st.name}
+		case *enumS:
+			if err := c.declareEnum(st); err != nil {
+				return nil, err
+			}
 		}
 	}
 	for _, st := range body {
@@ -358,6 +363,11 @@ func (c *compiler) stmt(st stmt, sc *scope) (func(*Machine), error) {
 	case *funcS:
 		if c.local > 0 || c.depth > 0 {
 			return nil, errAt(st.t, "函数只能在最外层定义")
+		}
+		return nil, nil
+	case *enumS:
+		if c.local > 0 || c.depth > 0 {
+			return nil, errAt(st.t, "enum 只能在最外层定义")
 		}
 		return nil, nil
 	case *typeS:
@@ -1169,6 +1179,9 @@ func (c *compiler) name(t token, sc *scope) (cx, error) {
 				return cx{}, err
 			}
 			return c.fields(recv, path, t)
+		}
+		if e := c.enums[head]; e != nil { // tz.utc
+			return e.value(path, t)
 		}
 		if skipped[head] { // a constant of what OpenBar skips
 			return naX, nil

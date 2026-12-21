@@ -68,8 +68,8 @@ func (c *compiler) typeRef(typ string, t token) (r ref, str bool, err error) {
 		if err != nil {
 			return ref{}, false, err
 		}
-		if kr != (ref{}) {
-			return ref{}, false, errAt(t, "map 的键要是数值或文字")
+		if kr != (ref{}) && c.enums[kr.obj] == nil {
+			return ref{}, false, errAt(t, "map 的键要是数值、文字或 enum")
 		}
 		er, _, err := c.typeRef(elem, t)
 		if err != nil {
@@ -99,7 +99,7 @@ func (c *compiler) typeRef(typ string, t token) (r ref, str bool, err error) {
 	case objLabel, objLine, objBox, objLineFill, objPolyline, objTable, objPoint:
 		return ref{obj: typ}, false, nil
 	}
-	if c.types[typ] == nil {
+	if c.types[typ] == nil && c.enums[typ] == nil {
 		return ref{}, false, errAt(t, "不认识类型 %s", typ)
 	}
 	return ref{obj: typ}, false, nil

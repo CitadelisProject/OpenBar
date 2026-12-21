@@ -145,6 +145,12 @@ type (
 		name   string
 		fields []typeField
 	}
+	enumS struct { // enum name and its fields, each perhaps = "its title"
+		t      token
+		name   string
+		fields []token
+		titles []expr // nil for none
+	}
 )
 
 type paramX struct {
@@ -306,7 +312,6 @@ func describe(t token) string {
 var unsupportedWords = map[string]string{
 	"import": "OpenBar 不支持 import 别的库",
 	"export": "OpenBar 不支持 export（库）",
-	"enum":   "OpenBar 不支持 enum",
 }
 
 // stmt parses a statement, from the parser's place in its line.
@@ -351,6 +356,10 @@ func (p *parser) stmt(level int) (stmt, error) {
 		case "type":
 			if p.peekAt(1).kind == tkIdent && len(p.toks) == 2 {
 				return p.typeDef(level)
+			}
+		case "enum":
+			if p.peekAt(1).kind == tkIdent && len(p.toks) == 2 {
+				return p.enumDef(level)
 			}
 		case "method":
 			if p.peekAt(1).kind == tkIdent {
@@ -677,6 +686,40 @@ func (p *parser) typeDef(level int) (stmt, error) {
 		ts.fields = append(ts.fields, f)
 	}
 	return ts, nil
+}
+
+// enumDef parses enum name and the fields below it, one a line: a name,
+// and = its title.
+func (p *parser) enumDef(level int) (stmt, error) {
+	p.next()
+	name := p.next()
+	es := &enumS{t: name, name: name.text}
+	if p.li >= len(p.lines) || p.lines[p.li].level <= level {
+		return nil, errAt(name, "enum 下面要列出字段")
+	}
+	for p.li < len(p.lines) && p.lines[p.li].level > level {
+		if l := p.lines[p.li]; l.level != level+1 {
+			return nil, errAt(l.toks[0], "缩进不对")
+		}
+		p.startLine()
+		f := p.next()
+		if f.kind != tkIdent {
+			return nil, errAt(f, "enum 的字段要写成 名字 或 名字 = \"标题\"")
+		}
+		var title expr
+		if p.isOp("=") {
+			p.next()
+			var err error
+			if title, err = p.expr(); err != nil {
+				return nil, err
+			}
+		}
+		if err := p.lineDone(); err != nil {
+			return nil, err
+		}
+		es.fields, es.titles = append(es.fields, f), append(es.titles, title)
+	}
+	return es, nil
 }
 
 // isFuncDef reports whether the line, at a name and (, defines a function:

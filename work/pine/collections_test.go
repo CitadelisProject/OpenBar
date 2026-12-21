@@ -1,6 +1,9 @@
 package pine
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 const textArrayScript = `//@version=6
 indicator("x")
@@ -123,4 +126,54 @@ func TestMatrices(t *testing.T) {
 
 func TestMatricesRunAgain(t *testing.T) {
 	checkIncremental(t, "matrices", matrixScript)
+}
+
+const enumScript = `//@version=6
+indicator("我的指标", overlay = true)
+enum tz
+    utc  = "UTC"
+    exch = ""
+    ny
+enum Side
+    long
+    short
+tz zone = input.enum(tz.exch, "Zone")
+side = close > open ? Side.long : Side.short
+var hits = map.new<Side, int>()
+hits.put(side, nz(hits.get(side)) + 1)
+code = switch zone
+    tz.utc  => 1
+    tz.exch => 2
+    => 3
+plot(code, "zone")
+plot(str.length(str.tostring(zone)), "title")
+plot(str.tostring(tz.ny) == "ny" ? 1 : 0, "name")
+plot(side == Side.long ? 1 : 0, "side")
+plot(nz(hits.get(Side.long)), "long")
+`
+
+// An enum's fields are values compared, switched on and kept in maps,
+// written as their titles, and picked in the settings by input.enum.
+func TestEnums(t *testing.T) {
+	bars := closes(1, 2, 3)
+	bars[0].O, bars[2].O = 0, 2 // up bars: long
+	s, m := run(t, enumScript, bars)
+	if in := s.Inputs[0]; in.Kind != "string" || in.Def != 1 || strings.Join(in.Options, "|") != "UTC|exch|ny" {
+		t.Fatalf("input.enum lists %+v", in)
+	}
+	checkPlot(t, m, 0, 2, 2, 2)
+	checkPlot(t, m, 1, 0, 0, 0)
+	checkPlot(t, m, 2, 1, 1, 1)
+	checkPlot(t, m, 3, 1, 0, 1)
+	checkPlot(t, m, 4, 1, 1, 2)
+	m = s.Run(nil, bars, []float64{0}, 0, m.env)
+	checkPlot(t, m, 0, 1, 1, 1)
+	checkPlot(t, m, 1, 3, 3, 3)
+}
+
+func TestEnumInputOptionsAreFields(t *testing.T) {
+	_, err := Compile("//@version=6\nindicator(\"x\")\nenum E\n    a\n    b\nv = input.enum(E.a, \"E\", options = [E.a, 7])\nplot(0)")
+	if err == nil || !strings.Contains(err.Error(), "options") {
+		t.Fatalf("options of another enum's fields: %v", err)
+	}
 }
