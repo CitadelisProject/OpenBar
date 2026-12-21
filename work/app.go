@@ -2025,9 +2025,10 @@ func (a *application) syncClock() {
 	a.post(func() { a.clock = off })
 }
 
-// watch keeps sym on the watchlist shown, new at the top of its market's
-// section, or in a list of the user's own of its first, and opens the
-// section it is in, to show where it went.
+// watch keeps sym on the watchlist shown, new at the bottom of its market's
+// section, or in a list of the user's own of its first, as the import adds
+// them, and opens the section it is in and scrolls to it, to show where it
+// went.
 func (a *application) watch(sym string) {
 	sec := sectionOf(sym)
 	d := a.deck()
@@ -2052,11 +2053,12 @@ func (a *application) watch(sym string) {
 	}
 	if d != nil {
 		groups := cloneGroups(d.Groups)
-		groups[0].Symbols = slices.Insert(groups[0].Symbols, 0, sym)
+		groups[0].Symbols = append(groups[0].Symbols, sym)
 		d.Groups = groups
 	} else {
-		a.set.Watch = slices.Insert(slices.Clone(a.set.Watch), 0, sym)
+		a.set.Watch = append(slices.Clone(a.set.Watch), sym)
 	}
+	a.reveal = sym
 	a.save()
 	a.watchQuotes()
 }

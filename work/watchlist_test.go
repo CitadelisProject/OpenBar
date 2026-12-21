@@ -95,6 +95,23 @@ func TestWatchKeysRevealLastRow(t *testing.T) {
 	}
 }
 
+// A market added goes to the bottom of a long list, which scrolls to it.
+func TestWatchAddsAtBottomInView(t *testing.T) {
+	a := testApp()
+	a.set.Watch = nil
+	for i := range 80 {
+		a.set.Watch = append(a.set.Watch, fmt.Sprintf("WATCH%02dUSDT", i))
+	}
+	tt := newTester(a, true)
+	press(tt, ui.Alt, ui.KeyW)
+	tt.Frame()
+	row, ok := tt.Find("BTC/USDT")
+	detail := findBounds(t, tt, "拖动调整商品详情的高度")
+	if w := a.set.Watch; w[len(w)-1] != "BTCUSDT" || !ok || row.Y < 0 || row.Y+row.H > detail.Y+1 {
+		t.Fatalf("BTC added at %d of %d, its row %v above detail %v", slices.Index(w, "BTCUSDT"), len(w), row, detail)
+	}
+}
+
 func TestCurrentSymbolWatchToggle(t *testing.T) {
 	a := testApp()
 	tt := newTester(a, true)
@@ -262,7 +279,7 @@ func TestWatchlistOnScreen(t *testing.T) {
 	shot(t, tt, "watch-moved")
 	a.fold("futures")
 	a.watch("CME:ES")
-	if len(a.set.Folded) != 0 || a.set.Watch[0] != "CME:ES" {
+	if len(a.set.Folded) != 0 || a.set.Watch[len(a.set.Watch)-1] != "CME:ES" {
 		t.Fatalf("watched ES: folded %v, watch %v", a.set.Folded, a.set.Watch)
 	}
 }
