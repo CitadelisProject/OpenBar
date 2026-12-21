@@ -104,7 +104,7 @@ func (a *application) startPicking() {
 		return
 	}
 	a.clearRuler()
-	a.tool, a.creating, a.textMenu, a.brushMenu, a.fibMenu = "", nil, false, false, false
+	a.tool, a.creating, a.textMenu, a.brushMenu, a.fibMenu, a.shapeMenu = "", nil, false, false, false, false
 	r.picking, r.playing, r.menu = true, false, false
 	if r.active { // the bars past the cut come back to pick from, those in sight staying
 		a.bars = slices.Clone(r.full)
