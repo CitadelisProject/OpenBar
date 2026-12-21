@@ -381,6 +381,11 @@ func TestPakistanAndRussia(t *testing.T) {
 		return []byte(`{"securities":{"columns":["SECID","LATNAME","MINSTEP","STATUS"],"data":[["SBER","Sberbank",0.01,"A"],["YDEX","YANDEX",0.5,"A"]]}}`), nil
 	}
 	a.loadStocks()
+	// An NSE share named HBL first, listed before the PSX's: HBL's own code
+	// comes first all the same.
+	hblEngine, _ := market.InstrumentOf("NSE:HBLENGINE")
+	hblEngine.Name = "HBL Engineering Limited"
+	a.nse.list = []market.Instrument{hblEngine}
 	for _, f := range []string{"psx-symbols.json", "moex-symbols.json"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
 			t.Fatalf("%s not kept: %v", f, err)
