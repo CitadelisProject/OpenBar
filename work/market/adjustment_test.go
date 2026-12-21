@@ -16,16 +16,13 @@ import (
 var adjustmentCases = []struct {
 	name       string
 	adjustment PriceAdjustment
-	raw        bool
 	fqt, fq    string
 	open       float64
 }{
-	{"default", AdjustmentForward, false, "1", "qfq", 1},
-	{"backward", AdjustmentBackward, false, "2", "hfq", 10},
-	{"raw", AdjustmentNone, false, "0", "", 5},
-	{"unknown", "unknown", false, "1", "qfq", 1},
-	{"legacy", AdjustmentForward, true, "0", "", 5},
-	{"legacy-overrides-backward", AdjustmentBackward, true, "0", "", 5},
+	{"default", AdjustmentForward, "1", "qfq", 1},
+	{"backward", AdjustmentBackward, "2", "hfq", 10},
+	{"raw", AdjustmentNone, "0", "", 5},
+	{"unknown", "unknown", "1", "qfq", 1},
 }
 
 func TestPriceAdjustmentContract(t *testing.T) {
@@ -54,7 +51,7 @@ func TestEffectiveAdjustment(t *testing.T) {
 		for _, tc := range adjustmentCases {
 			for _, sym := range []string{"SSE:600795", "SZSE:000001", "HKEX:00700", "SSE:000001", "SZSE:399006", "HKEX:HSI"} {
 				for _, key := range []string{"1s", "1m", "5m", "1h", "4h", "1d", "1w", "1M", "2d", "2w", "3M"} {
-					e := Eastmoney{AShareSource: source, Adjustment: tc.adjustment, Raw: tc.raw}
+					e := Eastmoney{AShareSource: source, Adjustment: tc.adjustment}
 					iv, _ := ParseInterval(key)
 					want := tc.adjustment.Normalized()
 					switch sym {
@@ -67,9 +64,6 @@ func TestEffectiveAdjustment(t *testing.T) {
 					}
 					switch key {
 					case "1s", "1m", "5m", "1h", "4h":
-						want = AdjustmentNone
-					}
-					if tc.raw {
 						want = AdjustmentNone
 					}
 					if got := e.EffectiveAdjustment(sym, iv); got != want {
@@ -115,7 +109,7 @@ func TestPriceAdjustmentRequestsAndParsing(t *testing.T) {
 						}
 					}))
 					defer srv.Close()
-					e := Eastmoney{AShareSource: source, Adjustment: tc.adjustment, Raw: tc.raw, HTTP: srv.Client(), His: srv.URL, Tencent: srv.URL}
+					e := Eastmoney{AShareSource: source, Adjustment: tc.adjustment, HTTP: srv.Client(), His: srv.URL, Tencent: srv.URL}
 					got, err := e.Klines(context.Background(), "SSE:600795", period.interval, 0, 2)
 					want := Bar{T: localAt(shanghai, period.start), O: tc.open, C: tc.open + 1, H: tc.open + 2, L: tc.open - 1, V: 800}
 					if err != nil || len(got) != 1 || got[0] != want || calls.Load() != 1 {
@@ -281,7 +275,7 @@ func TestTDXAdjustmentsRemainRaw(t *testing.T) {
 				return tdxTestFrame(t, 0x052d, tdxTestBody(t, rows, false, period.category), false)
 			})
 			for _, tc := range adjustmentCases {
-				e := Eastmoney{AShareSource: AShareTDX, Adjustment: tc.adjustment, Raw: tc.raw, TDX: address}
+				e := Eastmoney{AShareSource: AShareTDX, Adjustment: tc.adjustment, TDX: address}
 				got, err := e.Klines(context.Background(), in.ID, period.interval, 0, 2)
 				iv, _ := ParseInterval(period.interval)
 				if err != nil || len(got) != 1 || got[0].O != 5 || got[0].C != 6 || e.EffectiveAdjustment(in.ID, iv) != AdjustmentNone {
@@ -317,7 +311,7 @@ func TestAdjustmentStreaming(t *testing.T) {
 					adjustmentTencentReply(w, "sh600795", "day")
 				}))
 				defer tcServer.Close()
-				e := Eastmoney{AShareSource: source, Adjustment: tc.adjustment, Raw: tc.raw, HTTP: east.Client(), His: east.URL, Tencent: tcServer.URL, Every: time.Millisecond}
+				e := Eastmoney{AShareSource: source, Adjustment: tc.adjustment, HTTP: east.Client(), His: east.URL, Tencent: tcServer.URL, Every: time.Millisecond}
 				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 				defer cancel()
 				var got []Bar

@@ -36,8 +36,6 @@ type Eastmoney struct {
 	// TDX overrides their address, including for local TCP tests.
 	MinuteHistory bool
 	TDX           string
-	// Raw overrides Adjustment for callers using the legacy unadjusted option.
-	Raw bool
 }
 
 const (

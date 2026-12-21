@@ -290,8 +290,8 @@ func (a *application) feedKey(sym, iv string) string {
 			key += " hfq"
 		}
 	}
-	if market.IsAShare(sym) && a.set.AShareSource != market.AShareAuto {
-		key += " " + string(a.set.AShareSource)
+	if market.IsAShare(sym) && a.east.AShareSource != market.AShareAuto {
+		key += " " + string(a.east.AShareSource)
 	}
 	if a.twelveServes(sym) {
 		key += " twelve"

@@ -258,6 +258,7 @@ type application struct {
 	before           style
 	oandaBefore      oandaSettings // the OANDA account as the settings opened, for 取消
 	beforeTq         [2]string
+	ashareBefore     market.AShareSource
 	twelveBefore     twelveSettings // the Twelve Data account as the settings opened, for 取消
 	twelveCheck      twelveCheck
 	beforeAPI        bool
@@ -672,6 +673,7 @@ func (a *application) current() settings {
 	s := a.set
 	if a.editing {
 		s.Chart = a.before
+		s.AShareSource = a.ashareBefore
 	}
 	if a.indEditing {
 		s.Charts = slices.Clone(s.Charts)
@@ -1807,7 +1809,6 @@ func (a *application) barFeedOf(sym string) market.Feed {
 	if market.IsEastmoney(sym) {
 		e := a.east
 		e.Adjustment = a.set.Adjustment
-		e.Raw = a.tdxPrices(sym) || a.set.Adjustment == market.AdjustmentNone
 		return e
 	}
 	return a.feedOf(sym)

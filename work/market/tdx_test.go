@@ -313,7 +313,7 @@ func TestTDXMinuteHistory(t *testing.T) {
 			}
 			address, requests := newTDXTestHistory(t, in, rows)
 			c := tdxTestDial(t, address)
-			got, err := c.minutes(context.Background(), in, tc.end, 1000)
+			got, err := c.history(context.Background(), in, 8, tc.end, 1000)
 			want := rows[last-999 : last+1]
 			if err != nil || !reflect.DeepEqual(got, want) {
 				t.Fatalf("got %d bars, error %v, want %d ending at %d", len(got), err, len(want), last)
@@ -327,7 +327,7 @@ func TestTDXMinuteHistory(t *testing.T) {
 			}
 			// A second request must not reuse offset data from an earlier call.
 			before := len(starts)
-			if _, err := c.minutes(context.Background(), in, tc.end, 1); err != nil {
+			if _, err := c.history(context.Background(), in, 8, tc.end, 1); err != nil {
 				t.Fatal(err)
 			}
 			if requests()[before] != 0 {
@@ -349,7 +349,7 @@ func TestTDXMinuteEndBoundary(t *testing.T) {
 			if offset < 0 {
 				at--
 			}
-			got, err := c.minutes(context.Background(), in, end, 1000)
+			got, err := c.history(context.Background(), in, 8, end, 1000)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -368,7 +368,7 @@ func TestTDXMinuteTerminalPages(t *testing.T) {
 		t.Run(strconv.Itoa(n), func(t *testing.T) {
 			address, requests := newTDXTestHistory(t, in, rows)
 			c := tdxTestDial(t, address)
-			got, err := c.minutes(context.Background(), in, 0, n+1000)
+			got, err := c.history(context.Background(), in, 8, 0, n+1000)
 			if err != nil || !slices.Equal(got, rows) {
 				t.Fatalf("got %d bars, error %v, want %d", len(got), err, n)
 			}
@@ -393,7 +393,7 @@ func TestTDXMinuteDeduplicatesAndFills(t *testing.T) {
 	rows[800] = rows[801]
 	address, _ := newTDXTestHistory(t, in, rows)
 	c := tdxTestDial(t, address)
-	got, err := c.minutes(context.Background(), in, 0, 1600)
+	got, err := c.history(context.Background(), in, 8, 0, 1600)
 	want := slices.Compact(slices.Clone(rows))
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("deduplication returned %d bars, error %v, want %d", len(got), err, len(want))
@@ -405,7 +405,7 @@ func TestTDXMinutePartialIsExhaustion(t *testing.T) {
 	rows := tdxTestRows(320)
 	address, requests := newTDXTestHistory(t, in, rows)
 	c := tdxTestDial(t, address)
-	got, err := c.minutes(context.Background(), in, rows[0].T-1, 1000)
+	got, err := c.history(context.Background(), in, 8, rows[0].T-1, 1000)
 	if err != nil || len(got) != 0 || !slices.Equal(requests(), []int{0}) {
 		t.Fatalf("partial oldest page: %d bars, %v, requests %v", len(got), err, requests())
 	}
@@ -434,7 +434,7 @@ func TestTDXMinuteErrorsAreNotExhaustion(t *testing.T) {
 			if bad == "seek" {
 				end = rows[0].T - 1
 			}
-			got, err := c.minutes(context.Background(), in, end, 1000)
+			got, err := c.history(context.Background(), in, 8, end, 1000)
 			if err == nil || len(got) != 0 {
 				t.Fatalf("error became exhaustion: %d bars, %v", len(got), err)
 			}
@@ -657,10 +657,10 @@ func TestTDXInvalidArguments(t *testing.T) {
 			t.Fatal("accepted invalid instrument")
 		}
 	}
-	if got, err := c.minutes(context.Background(), in, 0, 0); got != nil || err != nil {
+	if got, err := c.history(context.Background(), in, 8, 0, 0); got != nil || err != nil {
 		t.Fatalf("zero limit: %v, %v", got, err)
 	}
-	if _, err := c.minutes(context.Background(), in, 0, -1); err == nil {
+	if _, err := c.history(context.Background(), in, 8, 0, -1); err == nil {
 		t.Fatal("accepted negative limit")
 	}
 	if _, err := c.request(context.Background(), nil); err == nil {

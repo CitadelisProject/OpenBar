@@ -30,17 +30,24 @@ var _ Feed = Eastmoney{}
 func (e Eastmoney) his() string  { return cmp.Or(e.His, eastHisBase) }
 func (e Eastmoney) push() string { return cmp.Or(e.Push, eastPushBase) }
 
+// every honors Every; otherwise manual TDX polls every 15 seconds because
+// its TCP connections are not reused. HTTP providers and Auto use 5 seconds.
 func (e Eastmoney) every() time.Duration {
 	if e.Every > 0 {
 		return e.Every
 	}
+	if e.AShareSource.Normalized() == AShareTDX {
+		return 15 * time.Second
+	}
 	return 5 * time.Second
 }
 
-// pace is how often Stream and Watch ask again: every few seconds while a
-// market among ins trades, every minute otherwise (nights, weekends, the
-// lunch break), when the bars and prices stand still.
+// pace uses every while any market in ins trades, or 12 times that interval
+// when all are closed. Without A shares, the TDX setting keeps HTTP defaults.
 func (e Eastmoney) pace(ins []Instrument, now time.Time) time.Duration {
+	if e.AShareSource.Normalized() == AShareTDX && !slices.ContainsFunc(ins, func(in Instrument) bool { return IsAShare(in.ID) }) {
+		e.AShareSource = AShareAuto
+	}
 	for _, in := range ins {
 		if in.trading(now) {
 			return e.every()
@@ -269,12 +276,21 @@ func (e Eastmoney) Klines(ctx context.Context, symbol, interval string, end int6
 		if len(bars) > 0 {
 			before = bars[0].T - 1
 		}
-		older, terr := e.tdxPeriodKlines(ctx, in, interval, before, limit-len(bars))
+		historyCtx, cancel := context.WithTimeout(ctx, tdxTimeout)
+		older, terr := e.tdxPeriodKlines(historyCtx, in, interval, before, limit-len(bars))
+		cancel()
 		if terr == nil {
 			bars, err = append(older, bars...), nil
-		} else {
-			return nil, fmt.Errorf("intraday history: %w", terr)
+		} else if len(bars) == 0 {
+			if err != nil {
+				err = fmt.Errorf("%w; intraday history: %w", err, terr)
+			} else {
+				err = fmt.Errorf("intraday history: %w", terr)
+			}
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	if err != nil {
 		return nil, err

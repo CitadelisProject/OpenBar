@@ -96,7 +96,7 @@ func (a *application) klineProfile(sym string) (source, kind, profile string) {
 	case market.IsEastmoney(sym):
 		source, kind, profile = "Eastmoney", strings.ToLower(strings.SplitN(sym, ":", 2)[0]), "adjusted"
 		if market.IsAShare(sym) {
-			switch a.set.AShareSource {
+			switch a.east.AShareSource {
 			case market.AShareEastmoney:
 				source = "EastmoneyDirect"
 			case market.AShareTencent:

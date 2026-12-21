@@ -29,7 +29,7 @@ func TestTDXLive(t *testing.T) {
 	end, total := int64(0), 0
 	var first, last Bar
 	for page := 0; page < 80; page++ {
-		bars, err := e.tdxKlines(ctx, in, end, 1000)
+		bars, err := e.tdxPeriodKlines(ctx, in, "1m", end, 1000)
 		if err != nil || len(bars) == 0 && total == 0 {
 			t.Fatalf("%s page %d: %d bars, %v", sym, page, len(bars), err)
 		}

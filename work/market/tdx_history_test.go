@@ -24,7 +24,7 @@ func TestTDXAnswersBeyondTencentMinuteBoundary(t *testing.T) {
 	tc := httptest.NewServer(f)
 	defer tc.Close()
 	his := hangUp(t)
-	e := Eastmoney{HTTP: tc.Client(), His: his.URL, Push: his.URL, Tencent: tc.URL, Raw: true}
+	e := Eastmoney{HTTP: tc.Client(), His: his.URL, Push: his.URL, Tencent: tc.URL, Adjustment: AdjustmentNone}
 	before, err := e.Klines(context.Background(), in.ID, "1m", boundary-1, 1000)
 	if err != nil || len(before) != 0 {
 		t.Fatalf("original boundary: %d bars, %v", len(before), err)
@@ -69,7 +69,7 @@ func TestTDXHistoricalNodesUseTheLongestAvailablePage(t *testing.T) {
 	previous := tdxHistoryServers
 	tdxHistoryServers = []string{short, long}
 	t.Cleanup(func() { tdxHistoryServers = previous })
-	bars, err := (Eastmoney{Raw: true}).tdxKlines(context.Background(), in, 0, 1000)
+	bars, err := (Eastmoney{Adjustment: AdjustmentNone}).tdxPeriodKlines(context.Background(), in, "1m", 0, 1000)
 	if err != nil || !slices.Equal(bars, rows) {
 		t.Fatalf("longer server not used: %d bars, %v", len(bars), err)
 	}
@@ -99,7 +99,7 @@ func TestTDXHistoricalNodesDoNotHideFailures(t *testing.T) {
 				full, _ := newTDXTestHistory(t, in, rows)
 				tdxHistoryServers = []string{broken, full}
 			}
-			bars, err := (Eastmoney{}).tdxKlines(ctx, in, 0, 1000)
+			bars, err := (Eastmoney{}).tdxPeriodKlines(ctx, in, "1m", 0, 1000)
 			if order == "full-last" {
 				if err != nil || !slices.Equal(bars, rows) {
 					t.Fatalf("full backup page: %d bars, %v", len(bars), err)
@@ -129,10 +129,10 @@ func TestTDXMinutePricesStayUnadjusted(t *testing.T) {
 	in, _ := InstrumentOf("SZSE:000001")
 	rows := tdxTestRows(1000)
 	address, _ := newTDXTestHistory(t, in, rows)
-	for _, raw := range []bool{false, true} {
-		bars, err := (Eastmoney{TDX: address, Raw: raw}).tdxKlines(context.Background(), in, 0, 1000)
+	for _, adjustment := range []PriceAdjustment{AdjustmentForward, AdjustmentBackward, AdjustmentNone} {
+		bars, err := (Eastmoney{TDX: address, Adjustment: adjustment}).tdxPeriodKlines(context.Background(), in, "1m", 0, 1000)
 		if err != nil || !slices.Equal(bars, rows) {
-			t.Fatalf("intraday raw=%v: %d bars, %v", raw, len(bars), err)
+			t.Fatalf("intraday adjustment=%s: %d bars, %v", adjustment, len(bars), err)
 		}
 	}
 }

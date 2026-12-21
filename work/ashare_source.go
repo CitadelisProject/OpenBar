@@ -18,7 +18,7 @@ var ashareSourceOptions = []option{
 }
 
 func (a *application) tdxPrices(sym string) bool {
-	return market.IsAShare(sym) && a.set.AShareSource == market.AShareTDX
+	return market.IsAShare(sym) && a.east.AShareSource == market.AShareTDX
 }
 
 var adjustmentOptions = []option{
@@ -30,7 +30,7 @@ var adjustmentOptions = []option{
 func (a *application) priceAdjustment(sym, interval string) market.PriceAdjustment {
 	iv, _ := market.ParseInterval(interval)
 	e := a.east
-	e.Adjustment, e.Raw = a.set.Adjustment, false
+	e.Adjustment = a.set.Adjustment
 	return e.EffectiveAdjustment(sym, iv)
 }
 
@@ -52,17 +52,8 @@ func (a *application) chooseAdjustment(value market.PriceAdjustment) {
 	}
 }
 
-func (a *application) chooseAShareSource(source market.AShareSource) {
-	source = source.Normalized()
-	if a.set.AShareSource == source {
-		return
-	}
-	a.set.AShareSource = source
-	a.applyAShareSource()
-	a.save()
-}
-
-func (a *application) applyAShareSource() {
+func (a *application) applyAShareSource(source market.AShareSource) {
+	a.set.AShareSource = source.Normalized()
 	if a.east.AShareSource == a.set.AShareSource {
 		return
 	}
@@ -81,27 +72,19 @@ func (a *application) applyAShareSource() {
 }
 
 func (a *application) priceControls() {
-	selectControl := func(key string, opts []option, cur string, set func(string)) ui.Element {
-		width := float32(84)
-		for _, o := range opts {
-			width = max(width, ui.Current().ShapeText(lang.T(o.label), s.Of(s.FontSize(12)), 0).Width+36)
-		}
-		return a.dropdown(key, opts, cur, set).Style(s.Width(width), s.MinWidth(0), s.Height(28), s.FontSize(12), s.NoShrink(true))
+	width := float32(84)
+	for _, o := range adjustmentOptions {
+		width = max(width, ui.Current().ShapeText(lang.T(o.label), s.Of(s.FontSize(12)), 0).Width+64)
 	}
-	ui.Row().Style(s.NoShrink(true), s.Gap(4), s.Padding(0, 10), s.Align(s.Center)).Children(func() {
-		if market.IsAShare(a.symbol) {
-			selectControl("A 股数据源", ashareSourceOptions, string(a.set.AShareSource), func(v string) {
-				a.chooseAShareSource(market.AShareSource(v))
-			}).Tooltip(lang.T("切换所有 A 股图表的 K 线和报价数据源"))
-		}
-		in, _ := market.InstrumentOf(a.symbol)
-		off := a.intervalMs() < 86_400_000 || in.Index || a.tdxPrices(a.symbol)
-		tip := lang.T("复权仅影响图表；报价、涨跌幅和交易价格仍使用不复权行情。切换复权后，已有画线不会自动换算。")
-		if off {
-			tip = lang.T("分钟、小时和指数不复权；通达信仅提供不复权数据")
-		}
-		selectControl("复权方式", adjustmentOptions, string(a.priceAdjustment(a.symbol, a.interval)), func(v string) {
+	in, _ := market.InstrumentOf(a.symbol)
+	off := a.intervalMs() < 86_400_000 || in.Index || a.tdxPrices(a.symbol)
+	tip := lang.T("复权仅影响图表；报价、涨跌幅和交易价格仍使用不复权行情。切换复权后，已有画线不会自动换算。")
+	if off {
+		tip = lang.T("分钟、小时和指数不复权；通达信仅提供不复权数据")
+	}
+	ui.Row().Style(s.NoShrink(true), s.Padding(0, 6), s.Align(s.Center)).Children(func() {
+		a.dropdown("复权方式", adjustmentOptions, string(a.priceAdjustment(a.symbol, a.interval)), func(v string) {
 			a.chooseAdjustment(market.PriceAdjustment(v))
-		}).Disabled(off).Tooltip(tip)
+		}).Style(s.Width(width), s.MinWidth(0), s.Height(28), s.FontSize(12), s.NoShrink(true)).Disabled(off).Tooltip(tip)
 	})
 }

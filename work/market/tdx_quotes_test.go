@@ -234,3 +234,159 @@ func TestAShareStrictQuoteEmptyAndError(t *testing.T) {
 		}
 	}
 }
+
+func TestTDXQuoteSecurityUnits(t *testing.T) {
+	for _, tc := range []struct {
+		id          string
+		price, diff int64
+		last, base  float64
+	}{
+		{"SSE:510300", 4077, -17, 4.077, 4.060},
+		{"SZSE:159915", 2392, 8, 2.392, 2.400},
+		{"SSE:588000", 1234, -34, 1.234, 1.200},
+		{"SSE:501018", 1234, -34, 1.234, 1.200},
+		{"SSE:520000", 1234, -34, 1.234, 1.200},
+		{"SSE:530000", 1234, -34, 1.234, 1.200},
+		{"SSE:550000", 1234, -34, 1.234, 1.200},
+		{"SSE:560050", 1234, -34, 1.234, 1.200},
+		{"SZSE:161725", 1234, -34, 1.234, 1.200},
+		{"SZSE:180101", 1234, -34, 1.234, 1.200},
+		{"SSE:900901", 1234, -34, 1.234, 1.200},
+		{"SZSE:200002", 2700, -175, 27, 25.25},
+		{"SSE:113052", 1106400, -6400, 110.6400, 110.0000},
+		{"SSE:110059", 1234567, 433, 123.4567, 123.5000},
+		{"SSE:118001", 1098765, -8765, 109.8765, 109.0000},
+		{"SZSE:123001", 1234567, 433, 123.4567, 123.5000},
+		{"SZSE:127001", 1098765, -8765, 109.8765, 109.0000},
+		{"SZSE:128001", 1106400, -6400, 110.6400, 110.0000},
+		{"SSE:600795", 542, 4, 5.42, 5.46},
+		{"SSE:688001", 2700, -175, 27, 25.25},
+		{"SZSE:000001", 1050, -50, 10.50, 10.00},
+		{"SZSE:300001", 2700, -175, 27, 25.25},
+		{"SSE:000001", 407712, -1712, 4077.12, 4060.00},
+		{"SSE:000016", 270123, 175, 2701.23, 2702.98},
+		{"SSE:000905", 570751, -751, 5707.51, 5700.00},
+		{"SZSE:399001", 1234567, -4567, 12345.67, 12300.00},
+		{"SZSE:399300", 407712, -1712, 4077.12, 4060.00},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			in, ok := InstrumentOf(tc.id)
+			if !ok {
+				t.Fatal("missing instrument")
+			}
+			market, err := tdxMarket(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := tdxTestQuoteBody([]tdxQuoteSample{{market, in.Code, tc.price, tc.diff}})
+			got, err := tdxQuoteBody(body, map[string]Instrument{in.Ticker: in})
+			if err != nil || len(got) != 1 {
+				t.Fatalf("quote: %+v, %v", got, err)
+			}
+			in.Tick, in.Index = 1, !in.Index
+			if again, err := tdxQuoteBody(body, map[string]Instrument{in.Ticker: in}); err != nil || !slices.Equal(got, again) {
+				t.Fatalf("quote units depended on Tick or Index: %+v, %v", again, err)
+			}
+			q := got[0]
+			if q.Symbol != tc.id || q.Last != tc.last || q.Open != tc.base {
+				t.Errorf("last/base = %.4f/%.4f, want %.4f/%.4f", q.Last, q.Open, tc.last, tc.base)
+			}
+			if want := tc.last/tc.base - 1; math.Abs(q.Change()-want) > 1e-12 {
+				t.Errorf("change = %g, want %g", q.Change(), want)
+			}
+		})
+	}
+}
+
+func TestTDXQuoteUnsupportedUnits(t *testing.T) {
+	for _, id := range []string{"SSE:999999", "SZSE:999999", "SSE:204001", "SZSE:131810", "SSE:100001", "SZSE:100001", "SSE:159915", "SZSE:510300", "SZSE:113052", "SSE:123001"} {
+		t.Run(id, func(t *testing.T) {
+			in := cnStock(id[:len(id)-7], id[len(id)-6:])
+			market, err := tdxMarket(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := tdxTestQuoteBody([]tdxQuoteSample{{market, in.Code, 100000, 100}})
+			if got, err := tdxQuoteBody(body, map[string]Instrument{in.Ticker: in}); err == nil || got != nil {
+				t.Fatalf("accepted unsupported quote: %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestTDXQuoteSecuritySuspension(t *testing.T) {
+	for _, id := range []string{"SSE:600795", "SZSE:000001", "SSE:510300", "SZSE:159915", "SSE:113052", "SZSE:127045", "SSE:000001", "SZSE:399001"} {
+		t.Run(id, func(t *testing.T) {
+			in, _ := InstrumentOf(id)
+			market, _ := tdxMarket(in)
+			for _, sample := range []tdxQuoteSample{{market, in.Code, 100000, -100000}, {market, in.Code, 100000, 0}, {market, in.Code, 0, 0}} {
+				got, err := tdxQuoteBody(tdxTestQuoteBody([]tdxQuoteSample{sample}), map[string]Instrument{in.Ticker: in})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if sample.price == 0 {
+					if len(got) != 0 {
+						t.Fatalf("suspended quote: %+v", got)
+					}
+				} else if len(got) != 1 || got[0].Last != got[0].Open || got[0].Change() != 0 {
+					t.Fatalf("zero previous close/difference: %+v", got)
+				}
+			}
+		})
+	}
+}
+
+func TestTDXQuoteUnsupportedBatchAndSource(t *testing.T) {
+	known, _ := InstrumentOf("SSE:510300")
+	unknown := cnStock("SSE", "204001")
+	for _, price := range []int64{0, 100000} {
+		body := tdxTestQuoteBody([]tdxQuoteSample{{1, known.Code, 4077, -17}, {1, unknown.Code, price, 0}})
+		if got, err := tdxQuoteBody(body, map[string]Instrument{known.Ticker: known, unknown.Ticker: unknown}); err == nil || got != nil {
+			t.Fatalf("unsupported batch returned partial or guessed quotes: %+v, %v", got, err)
+		}
+	}
+	c := &tdxConn{}
+	if got, err := c.quotes(context.Background(), []Instrument{known, unknown}); err == nil || got != nil {
+		t.Fatalf("unsupported request accepted: %+v, %v", got, err)
+	}
+	var httpCalls atomic.Int32
+	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		httpCalls.Add(1)
+		http.Error(w, "unexpected provider", http.StatusInternalServerError)
+	}))
+	defer httpServer.Close()
+	address := newTDXTestServer(t, func([]byte) []byte {
+		t.Error("unsupported quote request reached TDX")
+		return nil
+	})
+	e := Eastmoney{AShareSource: AShareTDX, TDX: address, HTTP: httpServer.Client(), His: httpServer.URL, Push: httpServer.URL, Tencent: httpServer.URL}
+	if got, err := e.Quotes(context.Background(), []string{known.ID, unknown.ID}); err == nil || got != nil {
+		t.Fatalf("unsupported TDX units swallowed: %+v, %v", got, err)
+	}
+	if httpCalls.Load() != 0 {
+		t.Fatalf("unsupported TDX units switched provider: %d HTTP requests", httpCalls.Load())
+	}
+}
+
+func TestTDXQuoteMixedSecurityUnits(t *testing.T) {
+	ids := []string{"SSE:600795", "SZSE:000001", "SSE:510300", "SZSE:159915", "SSE:113052", "SZSE:127045", "SSE:000001", "SZSE:399001"}
+	samples := []tdxQuoteSample{
+		{1, "600795", 542, 4}, {0, "000001", 1050, -50},
+		{1, "510300", 4077, -17}, {0, "159915", 2392, 8},
+		{1, "113052", 1106400, -6400}, {0, "127045", 1234567, 433},
+		{1, "000001", 407712, -1712}, {0, "399001", 1234567, -4567},
+	}
+	want := []Ticker{
+		{Symbol: ids[0], Last: 5.42, Open: 5.46}, {Symbol: ids[1], Last: 10.50, Open: 10.00},
+		{Symbol: ids[2], Last: 4.077, Open: 4.060}, {Symbol: ids[3], Last: 2.392, Open: 2.400},
+		{Symbol: ids[4], Last: 110.64, Open: 110.00}, {Symbol: ids[5], Last: 123.4567, Open: 123.5000},
+		{Symbol: ids[6], Last: 4077.12, Open: 4060.00}, {Symbol: ids[7], Last: 12345.67, Open: 12300.00},
+	}
+	address := newTDXTestServer(t, func([]byte) []byte {
+		return tdxTestFrame(t, 0x053e, tdxTestQuoteBody(samples), true)
+	})
+	got, err := (Eastmoney{AShareSource: AShareTDX, TDX: address}).Quotes(context.Background(), ids)
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("mixed market/type quote batch: %+v, %v; want %+v", got, err, want)
+	}
+}

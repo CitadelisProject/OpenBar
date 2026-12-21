@@ -51,10 +51,10 @@ func (a *application) feedMeta(sym string) market.FeedMeta {
 		return market.TwelveMeta
 	}
 	if market.IsAShare(sym) {
-		if a.set.AShareSource == market.AShareAuto {
+		if a.east.AShareSource == market.AShareAuto {
 			return market.FeedMeta{Source: "自动（东方财富 / 腾讯 / 通达信）"}
 		}
-		return market.FeedMeta{Source: a.set.AShareSource.Label()}
+		return market.FeedMeta{Source: a.east.AShareSource.Label()}
 	}
 	return market.FeedMetaOf(sym)
 }

@@ -24,6 +24,45 @@ func tdxMarket(in Instrument) (byte, error) {
 	return 0, fmt.Errorf("tdx unsupported instrument %q", in.ID)
 }
 
+// tdxQuoteDivisor uses the quote channel's units, not bars' units or Tick.
+// Reference: One-sixth/tdxpy at 79fb014250be4b31fa45a07ec155a16db7779239,
+// tdxpy/helper.py get_security_type and constants.py SECURITY_COEFFICIENT.
+// https://github.com/One-sixth/tdxpy/tree/79fb014250be4b31fa45a07ec155a16db7779239/tdxpy
+func tdxQuoteDivisor(market byte, code string) (float64, error) {
+	if !digits(code, 6) {
+		return 0, fmt.Errorf("tdx invalid quote code %q", code)
+	}
+	switch market {
+	case 1:
+		switch code[:3] {
+		case "110", "113", "118": // Shanghai convertible bonds.
+			return 10000, nil
+		case "000": // Shanghai indices, including ones outside the built-in list.
+			return 100, nil
+		}
+		switch code[:2] {
+		case "50", "51", "52", "53", "55", "56", "58", "90": // Funds and B shares.
+			return 1000, nil
+		case "60", "68": // Main board and STAR A shares.
+			return 100, nil
+		}
+	case 0:
+		switch code[:3] {
+		case "123", "127", "128": // Shenzhen convertible bonds.
+			return 10000, nil
+		case "399": // Shenzhen indices.
+			return 100, nil
+		}
+		switch code[:2] {
+		case "15", "16", "18": // ETFs, LOFs and REITs.
+			return 1000, nil
+		case "00", "20", "30": // Main board, B shares and ChiNext.
+			return 100, nil
+		}
+	}
+	return 0, fmt.Errorf("tdx unsupported quote units for %d.%s", market, code)
+}
+
 func (c *tdxConn) quotes(ctx context.Context, ins []Instrument) ([]Ticker, error) {
 	if len(ins) == 0 || len(ins) > tdxQuoteBatch {
 		return nil, fmt.Errorf("tdx invalid quote count %d", len(ins))
@@ -41,6 +80,9 @@ func (c *tdxConn) quotes(ctx context.Context, ins []Instrument) ([]Ticker, error
 		if err != nil {
 			return nil, err
 		}
+		if _, err := tdxQuoteDivisor(market, in.Code); err != nil {
+			return nil, err
+		}
 		packet = append(packet, market)
 		packet = append(packet, in.Code...)
 		bySecid[in.Ticker] = in
@@ -52,7 +94,7 @@ func (c *tdxConn) quotes(ctx context.Context, ins []Instrument) ([]Ticker, error
 	return tdxQuoteBody(body, bySecid)
 }
 
-// Quotes use hundredths, unlike bars' thousandths. The previous close is
+// Quote units depend on the security type. The previous close is
 // a signed difference from the current price, not the session's open.
 func tdxQuoteBody(body []byte, bySecid map[string]Instrument) ([]Ticker, error) {
 	if len(body) < 4 {
@@ -73,6 +115,10 @@ func tdxQuoteBody(body []byte, bySecid map[string]Instrument) ([]Ticker, error) 
 		in, ok := bySecid[secid]
 		if !ok || seen[secid] {
 			return nil, fmt.Errorf("tdx unexpected quote %q", secid)
+		}
+		divisor, err := tdxQuoteDivisor(body[pos], string(body[pos+1:pos+7]))
+		if err != nil {
+			return nil, err
 		}
 		seen[secid] = true
 		pos += 9
@@ -115,7 +161,7 @@ func tdxQuoteBody(body []byte, bySecid map[string]Instrument) ([]Ticker, error) 
 			return nil, fmt.Errorf("tdx quote %s: invalid price", secid)
 		}
 		if prices[0] > 0 {
-			q := Ticker{Symbol: in.ID, Last: float64(prices[0]) / 100, Open: float64(previous) / 100}
+			q := Ticker{Symbol: in.ID, Last: float64(prices[0]) / divisor, Open: float64(previous) / divisor}
 			if previous == 0 {
 				q.Open = q.Last
 			}

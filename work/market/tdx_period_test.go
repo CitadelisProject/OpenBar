@@ -62,8 +62,8 @@ func TestTDXNativePeriodsAndBoundaries(t *testing.T) {
 				last := max(0, len(rows)-start)
 				return tdxTestFrame(t, 0x052d, tdxTestBody(t, rows[max(0, last-count):last], false, tc.category), true)
 			})
-			for _, raw := range []bool{false, true} {
-				e := Eastmoney{AShareSource: AShareTDX, TDX: address, Raw: raw}
+			for _, adjustment := range []PriceAdjustment{AdjustmentForward, AdjustmentBackward, AdjustmentNone} {
+				e := Eastmoney{AShareSource: AShareTDX, TDX: address, Adjustment: adjustment}
 				for _, last := range []int{0, 799, 800, 1799} {
 					for _, offset := range []int64{-1, 0, 1} {
 						end := rows[last].T + offset
@@ -79,7 +79,7 @@ func TestTDXNativePeriodsAndBoundaries(t *testing.T) {
 						}
 						got, err := e.Klines(context.Background(), in.ID, tc.interval, end, 1000)
 						if err != nil || !slices.Equal(got, want) {
-							t.Fatalf("raw=%v last=%d offset=%d: %d bars, %v, want %d", raw, last, offset, len(got), err, len(want))
+							t.Fatalf("adjustment=%s last=%d offset=%d: %d bars, %v, want %d", adjustment, last, offset, len(got), err, len(want))
 						}
 					}
 				}

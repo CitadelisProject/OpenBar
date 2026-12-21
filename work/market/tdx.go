@@ -153,12 +153,6 @@ func (c *tdxConn) bars(ctx context.Context, in Instrument, category uint16, star
 	return bars, nil
 }
 
-// minutes returns raw bars at or before end, newest limit in ascending order.
-// Its page cache belongs to this call, since offsets move as trading advances.
-func (c *tdxConn) minutes(ctx context.Context, in Instrument, end int64, limit int) ([]Bar, error) {
-	return c.history(ctx, in, 8, end, limit)
-}
-
 func (c *tdxConn) history(ctx context.Context, in Instrument, category uint16, end int64, limit int) ([]Bar, error) {
 	if limit < 0 {
 		return nil, fmt.Errorf("tdx invalid limit %d", limit)

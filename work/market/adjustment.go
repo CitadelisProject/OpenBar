@@ -31,7 +31,7 @@ func (a PriceAdjustment) Label() string {
 // EffectiveAdjustment reports the mode supported by the selected feed and interval.
 func (e Eastmoney) EffectiveAdjustment(sym string, interval Interval) PriceAdjustment {
 	in, _ := InstrumentOf(sym)
-	if e.Raw || interval.Intraday() || in.Index || e.AShareSource.Normalized() == AShareTDX && IsAShare(sym) {
+	if interval.Intraday() || in.Index || e.AShareSource.Normalized() == AShareTDX && IsAShare(sym) {
 		return AdjustmentNone
 	}
 	return e.Adjustment.Normalized()

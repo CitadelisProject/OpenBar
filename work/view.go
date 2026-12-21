@@ -361,7 +361,7 @@ func (a *application) toolbarLeft(t *ui.Theme, k palette) {
 			adjustment market.PriceAdjustment
 		}
 		ui.DynamicOn(modelValue(a, func() priceSettings {
-			return priceSettings{a.set.AShareSource, a.set.Adjustment}
+			return priceSettings{a.east.AShareSource, a.set.Adjustment}
 		}).Get, func(priceSettings) { a.priceControls() })
 		divider(k)
 	}

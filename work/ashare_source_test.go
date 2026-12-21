@@ -39,7 +39,7 @@ func TestAShareSourceSettings(t *testing.T) {
 	}
 }
 
-func toolbarSelectAccess(tt *ui.Tester, name string) (ui.AccessInfo, bool) {
+func selectAccess(tt *ui.Tester, name string) (ui.AccessInfo, bool) {
 	if info, ok := tt.AccessByRole(ui.RoleComboBox, name); ok {
 		return info, true
 	}
@@ -53,7 +53,7 @@ func toolbarSelectAccess(tt *ui.Tester, name string) (ui.AccessInfo, bool) {
 
 func toolbarCombo(t *testing.T, tt *ui.Tester, key, value string, disabled bool) ui.AccessInfo {
 	t.Helper()
-	info, ok := toolbarSelectAccess(tt, lang.T(key))
+	info, ok := selectAccess(tt, lang.T(key))
 	if !ok {
 		t.Fatalf("toolbar combo %q missing among %q", lang.T(key), tt.Texts())
 	}
@@ -70,9 +70,9 @@ func toolbarCombo(t *testing.T, tt *ui.Tester, key, value string, disabled bool)
 	return info
 }
 
-func selectToolbarOption(t *testing.T, tt *ui.Tester, key, value string) {
+func selectComboOption(t *testing.T, tt *ui.Tester, key, value string) {
 	t.Helper()
-	info, ok := toolbarSelectAccess(tt, lang.T(key))
+	info, ok := selectAccess(tt, lang.T(key))
 	if !ok || info.Disabled || info.Offscreen || info.Bounds.W <= 0 || info.Bounds.H <= 0 {
 		t.Fatalf("cannot open toolbar combo %q: %+v", key, info)
 	}
@@ -107,10 +107,18 @@ func selectToolbarOption(t *testing.T, tt *ui.Tester, key, value string) {
 	tt.ClickAt(option.Bounds.Center())
 	tt.Frame()
 	tt.Frame()
-	selected, ok := toolbarSelectAccess(tt, lang.T(key))
+	selected, ok := selectAccess(tt, lang.T(key))
 	if !ok || selected.Expanded || selected.Value != lang.T(value) {
 		t.Fatalf("%q did not select %q: %+v", key, value, selected)
 	}
+}
+
+func selectSourceInSettings(t *testing.T, tt *ui.Tester, source market.AShareSource) {
+	t.Helper()
+	click(t, tt, lang.T("图表设置"))
+	click(t, tt, lang.T("数据源"))
+	selectComboOption(t, tt, "A 股数据源", source.Label())
+	click(t, tt, lang.T("确认"))
 }
 
 func assertToolbarLanguage(t *testing.T, tt *ui.Tester, language string) {
@@ -163,14 +171,11 @@ func TestAShareSourceToolbarMarkets(t *testing.T) {
 				a.open(tc.symbol, "1d")
 				a.loading, a.bars = false, fakeBars(100, 86_400_000)
 				tt := newTester(a, true)
-				if _, ok := toolbarSelectAccess(tt, lang.T("A 股数据源")); ok != tc.source {
-					t.Fatalf("%s: source combo present=%v, want %v; texts=%q", tc.symbol, ok, tc.source, tt.Texts())
+				if _, ok := selectAccess(tt, lang.T("A 股数据源")); ok {
+					t.Fatalf("%s: global source combo still in toolbar; present=%v texts=%q", tc.symbol, ok, tt.Texts())
 				}
-				if _, ok := toolbarSelectAccess(tt, lang.T("复权方式")); ok != tc.adjustment {
+				if _, ok := selectAccess(tt, lang.T("复权方式")); ok != tc.adjustment {
 					t.Fatalf("%s: adjustment combo present=%v, want %v", tc.symbol, ok, tc.adjustment)
-				}
-				if tc.source {
-					toolbarCombo(t, tt, "A 股数据源", "自动", false)
 				}
 				if tc.adjustment {
 					value := "前复权"
@@ -186,7 +191,7 @@ func TestAShareSourceToolbarMarkets(t *testing.T) {
 				}
 				if tc.source && tc.disabled {
 					gen := a.gen
-					selectToolbarOption(t, tt, "A 股数据源", "通达信")
+					selectSourceInSettings(t, tt, market.AShareTDX)
 					if a.gen == gen || a.set.AShareSource != market.AShareTDX || loadSettings(a.file).AShareSource != market.AShareTDX || a.share.key != tc.symbol+" 1d raw tdx" {
 						t.Fatalf("%s: index source did not reload and save immediately: %q", tc.symbol, a.share.key)
 					}
@@ -216,7 +221,7 @@ func TestAShareSourcePicker(t *testing.T) {
 				a.quotes[a.symbol] = market.Ticker{Symbol: a.symbol, Last: 5}
 				hk := market.Ticker{Symbol: "HKEX:00700", Last: 400}
 				a.quotes[hk.Symbol] = hk
-				selectToolbarOption(t, tt, "A 股数据源", source.Label())
+				selectSourceInSettings(t, tt, source)
 				if a.set.AShareSource != source || a.east.AShareSource != source || a.gen == gen {
 					t.Fatalf("source %q: chosen=%q, feed=%q, reloaded=%v", source, a.set.AShareSource, a.east.AShareSource, a.gen != gen)
 				}
@@ -226,13 +231,12 @@ func TestAShareSourcePicker(t *testing.T) {
 				if _, ok := a.quotes[a.symbol]; ok || a.quotes[hk.Symbol] != hk {
 					t.Fatal("source switch retained old A-share quotes or changed Hong Kong quotes")
 				}
-				toolbarCombo(t, tt, "A 股数据源", source.Label(), false)
 				assertToolbarLanguage(t, tt, language)
 				for _, iv := range []string{"1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "12h", "1d", "1w", "1M", "7m", "3h", "2d"} {
 					a.open(a.symbol, iv)
 					feed := a.barFeedOf(a.symbol).(market.Eastmoney)
-					if feed.AShareSource != source || feed.Raw != (source == market.AShareTDX) {
-						t.Fatalf("%s source=%q raw=%v", iv, feed.AShareSource, feed.Raw)
+					if feed.AShareSource != source || feed.EffectiveAdjustment(a.symbol, market.Interval{N: 1, Unit: 'd'}) != a.priceAdjustment(a.symbol, "1d") {
+						t.Fatalf("%s source=%q raw=%v", iv, feed.AShareSource, feed.Adjustment)
 					}
 				}
 				a.open(a.symbol, "1d")
@@ -240,7 +244,7 @@ func TestAShareSourcePicker(t *testing.T) {
 				a.publishUI()
 				tt.Frame()
 				if source == market.AShareTDX {
-					if a.set.Adjustment == market.AdjustmentNone || !a.barFeedOf(a.symbol).(market.Eastmoney).Raw {
+					if a.set.Adjustment == market.AdjustmentNone || a.priceAdjustment(a.symbol, "1d") != market.AdjustmentNone {
 						t.Fatal("TDX source pretended to provide adjusted prices")
 					}
 				}
@@ -250,14 +254,14 @@ func TestAShareSourcePicker(t *testing.T) {
 			a.publishUI()
 			tt.Frame()
 			tt.Frame()
-			if _, ok := toolbarSelectAccess(tt, lang.T("A 股数据源")); ok {
+			if _, ok := selectAccess(tt, lang.T("A 股数据源")); ok {
 				t.Fatal("A-share source picker shown on Hong Kong")
 			}
 		})
 	}
 }
 
-func TestAShareSourceSettingsHaveNoAShareSection(t *testing.T) {
+func TestAShareSourceSettingsKeepOnlyGlobalSource(t *testing.T) {
 	for _, language := range []string{"", "en"} {
 		t.Run(language, func(t *testing.T) {
 			lang.Set(language)
@@ -285,11 +289,13 @@ func TestAShareSourceSettingsHaveNoAShareSection(t *testing.T) {
 					t.Fatalf("settings still contain removed A-share description %q", removed)
 				}
 			}
-			for _, key := range []string{"A 股数据源", "复权方式"} {
-				if info, ok := toolbarSelectAccess(tt, lang.T(key)); ok {
-					t.Fatalf("settings still contain %q combo: %+v", key, info)
-				}
+			if info, ok := selectAccess(tt, lang.T("A 股数据源")); !ok || info.Value != lang.T("自动") {
+				t.Fatalf("global source combo missing from settings: %+v", info)
 			}
+			if _, ok := selectAccess(tt, lang.T("复权方式")); ok {
+				t.Fatal("settings duplicated the chart's adjustment combo")
+			}
+
 		})
 	}
 }
@@ -306,39 +312,76 @@ func TestAShareSourceToolbarAfterResize(t *testing.T) {
 			a.loading, a.bars = false, fakeBars(100, 86_400_000)
 			tt := newTester(a, true)
 			defer tt.Close()
-			for i, width := range []float32{1040, 860, 1320} {
+			for i, width := range []float32{720, 860, 1040, 1320} {
 				tt.Resize(width, 820)
-				for range 6 {
+				for range 8 {
 					tt.Frame()
 				}
-				source, ok := toolbarSelectAccess(tt, lang.T("A 股数据源"))
-				if !ok {
-					t.Fatalf("source combo missing at width %g", width)
+				if _, ok := selectAccess(tt, lang.T("A 股数据源")); ok {
+					t.Fatal("global source combo still occupies toolbar space")
 				}
-				adjustment, ok := toolbarSelectAccess(tt, lang.T("复权方式"))
-				if !ok {
-					t.Fatalf("adjustment combo missing at width %g", width)
-				}
-				for _, info := range []ui.AccessInfo{source, adjustment} {
-					r := info.Bounds
-					if info.Offscreen || r.W <= 0 || r.H <= 0 || r.X < 0 || r.X+r.W > width || r.Y < tabBarHeight-1 || r.Y+r.H > tabBarHeight+titleBarHeight+1 {
-						t.Fatalf("toolbar combo inaccessible at width %g: %+v", width, info)
+				chosen := []market.PriceAdjustment{market.AdjustmentBackward, market.AdjustmentNone, market.AdjustmentForward, market.AdjustmentBackward}[i]
+				selectComboOption(t, tt, "复权方式", chosen.Label())
+				info := toolbarCombo(t, tt, "复权方式", chosen.Label(), false)
+				for _, key := range []string{"图表设置", "图表截图", "自选列表的位置"} {
+					button, ok := tt.AccessByRole(ui.RoleButton, lang.T(key))
+					if !ok || button.Offscreen || button.Bounds.X < 0 || button.Bounds.X+button.Bounds.W > width {
+						t.Fatalf("toolbar button %q inaccessible at width %g: %+v", key, width, button)
 					}
 				}
-				if source.Bounds.X+source.Bounds.W > adjustment.Bounds.X {
-					t.Fatalf("toolbar combos overlap at width %g: source=%+v adjustment=%+v", width, source.Bounds, adjustment.Bounds)
-				}
-				chosenSource := []market.AShareSource{market.AShareTencent, market.AShareEastmoney, market.AShareAuto}[i]
-				chosenAdjustment := []market.PriceAdjustment{market.AdjustmentBackward, market.AdjustmentNone, market.AdjustmentForward}[i]
-				selectToolbarOption(t, tt, "A 股数据源", chosenSource.Label())
-				selectToolbarOption(t, tt, "复权方式", chosenAdjustment.Label())
-				if saved := loadSettings(a.file); saved.AShareSource != chosenSource || saved.Adjustment != chosenAdjustment {
-					t.Fatalf("toolbar selections at width %g did not persist", width)
+				if info.Bounds.X < 0 || info.Bounds.X+info.Bounds.W > width || loadSettings(a.file).Adjustment != chosen {
+					t.Fatalf("adjustment inaccessible or not saved at width %g: %+v", width, info)
 				}
 				assertToolbarLanguage(t, tt, language)
 			}
 		})
 	}
+}
+
+func TestAShareSourceSettingsConfirmAndCancel(t *testing.T) {
+	for _, language := range []string{"", "en"} {
+		for _, keep := range []bool{false, true} {
+			lang.Set(language)
+			a := testApp()
+			a.lang.choose(language)
+			a.file = filepath.Join(t.TempDir(), "settings.json")
+			a.open("SSE:600795", "1d")
+			a.loading, a.bars = false, fakeBars(100, 86_400_000)
+			a.chooseAdjustment(market.AdjustmentBackward)
+			a.save()
+			tt := newTester(a, true)
+			click(t, tt, lang.T("图表设置"))
+			click(t, tt, lang.T("数据源"))
+			before := a.gen
+			key := a.feedKey(a.symbol, a.interval)
+			cacheSource, cacheKind, cacheProfile := a.klineProfile(a.symbol)
+			meta := a.feedMeta(a.symbol)
+			selectComboOption(t, tt, "A 股数据源", "通达信")
+			if a.set.AShareSource != market.AShareTDX || a.east.AShareSource != market.AShareAuto || a.gen != before {
+				t.Fatal("settings source was not staged until confirmation")
+			}
+			activeSource, activeKind, activeProfile := a.klineProfile(a.symbol)
+			if a.feedKey(a.symbol, a.interval) != key || activeSource != cacheSource || activeKind != cacheKind || activeProfile != cacheProfile || a.feedMeta(a.symbol) != meta || a.tdxPrices(a.symbol) || a.barPricesAreQuotes(a.symbol, a.interval) || a.priceAdjustment(a.symbol, a.interval) != market.AdjustmentBackward {
+				t.Fatal("unconfirmed source changed active pricing or cache identity")
+			}
+			a.save()
+			if loadSettings(a.file).AShareSource != market.AShareAuto {
+				t.Fatal("unconfirmed source escaped through another save")
+			}
+			want := market.AShareAuto
+			if keep {
+				want = market.AShareTDX
+				click(t, tt, lang.T("确认"))
+			} else {
+				click(t, tt, lang.T("取消"))
+			}
+			if a.set.AShareSource != want || a.east.AShareSource != want || loadSettings(a.file).AShareSource != want || (a.gen != before) != keep {
+				t.Fatalf("source confirm=%v failed: settings=%q feed=%q saved=%q", keep, a.set.AShareSource, a.east.AShareSource, loadSettings(a.file).AShareSource)
+			}
+			tt.Close()
+		}
+	}
+	lang.Set("")
 }
 
 func TestAShareSourceReloadsHiddenCharts(t *testing.T) {
@@ -350,7 +393,7 @@ func TestAShareSourceReloadsHiddenCharts(t *testing.T) {
 	tt := newTester(a, true)
 	defer tt.Close()
 	before, hkBefore := hidden.gen, active.gen
-	a.chooseAShareSource(market.AShareTDX)
+	a.applyAShareSource(market.AShareTDX)
 	tt.Frame()
 	if hidden.gen == before || !strings.Contains(hidden.share.key, "tdx") || active.gen != hkBefore {
 		t.Fatalf("hidden A-share reloaded=%v, source=%q, HK reloaded=%v", hidden.gen != before, hidden.share.key, active.gen != hkBefore)

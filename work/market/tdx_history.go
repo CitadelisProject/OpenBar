@@ -63,10 +63,6 @@ func (e Eastmoney) hasTDX() bool {
 	return e.TDX != "" || e.MinuteHistory && e.His == "" && e.Push == ""
 }
 
-func (e Eastmoney) tdxKlines(ctx context.Context, in Instrument, end int64, limit int) ([]Bar, error) {
-	return e.tdxPeriodKlines(ctx, in, "1m", end, limit)
-}
-
 func (e Eastmoney) tdxPeriodKlines(ctx context.Context, in Instrument, interval string, end int64, limit int) ([]Bar, error) {
 	p, ok := tdxPlanOf(interval)
 	if !ok {

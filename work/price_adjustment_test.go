@@ -58,13 +58,13 @@ func TestPriceAdjustmentToolbarPicker(t *testing.T) {
 				a := testApp()
 				a.lang.choose(language)
 				a.file = filepath.Join(t.TempDir(), "settings.json")
-				a.chooseAShareSource(tc.source)
+				a.applyAShareSource(tc.source)
 				a.open(tc.symbol, "1d")
 				a.loading, a.bars = false, fakeBars(100, 86_400_000)
 				tt := newTester(a, true)
 				for _, adjustment := range []market.PriceAdjustment{market.AdjustmentBackward, market.AdjustmentNone, market.AdjustmentForward} {
 					gen := a.gen
-					selectToolbarOption(t, tt, "复权方式", adjustment.Label())
+					selectComboOption(t, tt, "复权方式", adjustment.Label())
 					if a.set.Adjustment != adjustment || a.priceAdjustment(a.symbol, a.interval) != adjustment || loadSettings(a.file).Adjustment != adjustment {
 						tt.Close()
 						t.Fatalf("%s %s: toolbar did not apply and persist %s", tc.symbol, tc.source, adjustment.Label())
@@ -106,15 +106,15 @@ func TestPriceAdjustmentToolbarSavedBeforeSettings(t *testing.T) {
 			a.loading, a.bars = false, fakeBars(100, 86_400_000)
 			tt := newTester(a, true)
 			defer tt.Close()
-			selectToolbarOption(t, tt, "A 股数据源", "腾讯行情")
-			selectToolbarOption(t, tt, "复权方式", "后复权")
+			selectSourceInSettings(t, tt, market.AShareTencent)
+			selectComboOption(t, tt, "复权方式", "后复权")
 			if saved := loadSettings(a.file); saved.AShareSource != market.AShareTencent || saved.Adjustment != market.AdjustmentBackward || a.dialog {
 				t.Fatalf("toolbar choices were not immediately saved: %+v", saved)
 			}
 			click(t, tt, lang.T("图表设置"))
 			click(t, tt, lang.T("数据源"))
-			for _, key := range []string{"A 股数据源", "复权方式"} {
-				if _, ok := toolbarSelectAccess(tt, lang.T(key)); ok {
+			for _, key := range []string{"复权方式"} {
+				if _, ok := selectAccess(tt, lang.T(key)); ok {
 					t.Fatalf("settings still contain %q combo", key)
 				}
 			}
@@ -126,7 +126,6 @@ func TestPriceAdjustmentToolbarSavedBeforeSettings(t *testing.T) {
 			if restarted.set.AShareSource != market.AShareTencent || restarted.east.AShareSource != market.AShareTencent || restarted.east.Adjustment != market.AdjustmentBackward {
 				t.Fatal("restart lost toolbar source or adjustment")
 			}
-			toolbarCombo(t, tt, "A 股数据源", "腾讯行情", false)
 			toolbarCombo(t, tt, "复权方式", "后复权", false)
 		})
 	}
@@ -181,7 +180,7 @@ func TestPriceAdjustmentToolbarBackwardAndTDX(t *testing.T) {
 			defer tt.Close()
 			a.file = filepath.Join(t.TempDir(), "settings.json")
 			toolbarCombo(t, tt, "复权方式", "后复权", false)
-			selectToolbarOption(t, tt, "A 股数据源", "通达信")
+			selectSourceInSettings(t, tt, market.AShareTDX)
 			info := toolbarCombo(t, tt, "复权方式", "不复权", true)
 			gen := a.gen
 			tt.ClickAt(info.Bounds.Center())
@@ -190,10 +189,10 @@ func TestPriceAdjustmentToolbarBackwardAndTDX(t *testing.T) {
 			if a.gen != gen || a.set.Adjustment != market.AdjustmentBackward || a.priceAdjustment(a.symbol, a.interval) != market.AdjustmentNone || loadSettings(a.file).Adjustment != market.AdjustmentBackward {
 				t.Fatal("disabled TDX toolbar changed adjustment preference")
 			}
-			if info, _ := toolbarSelectAccess(tt, lang.T("复权方式")); info.Expanded {
+			if info, _ := selectAccess(tt, lang.T("复权方式")); info.Expanded {
 				t.Fatal("disabled TDX combo opened its menu")
 			}
-			selectToolbarOption(t, tt, "A 股数据源", "自动")
+			selectSourceInSettings(t, tt, market.AShareAuto)
 			toolbarCombo(t, tt, "复权方式", "后复权", false)
 			if a.priceAdjustment(a.symbol, a.interval) != market.AdjustmentBackward || loadSettings(a.file).Adjustment != market.AdjustmentBackward {
 				t.Fatal("switching source back lost the saved adjustment")
@@ -233,7 +232,7 @@ func TestPriceAdjustmentToolbarDisabledAndRestored(t *testing.T) {
 					tt.ClickAt(info.Bounds.Center())
 					tt.Frame()
 					tt.Frame()
-					info, _ = toolbarSelectAccess(tt, lang.T("复权方式"))
+					info, _ = selectAccess(tt, lang.T("复权方式"))
 					if info.Expanded || a.gen != gen || a.set.Adjustment != preference || loadSettings(a.file).Adjustment != preference || a.priceAdjustment(tc.symbol, tc.interval) != market.AdjustmentNone || !strings.Contains(a.share.key, " raw") {
 						t.Fatalf("%s %s: disabled combo changed preference=%q or did not use raw prices", tc.symbol, tc.interval, preference)
 					}
@@ -259,7 +258,7 @@ func TestPriceAdjustmentEffective(t *testing.T) {
 		for _, source := range []market.AShareSource{market.AShareAuto, market.AShareEastmoney, market.AShareTencent, market.AShareTDX} {
 			a := testApp()
 			a.lang.choose(language)
-			a.chooseAShareSource(source)
+			a.applyAShareSource(source)
 			a.chooseAdjustment(market.AdjustmentBackward)
 			for _, tc := range []struct{ sym, iv string }{{"SSE:600795", "1d"}, {"SSE:600795", "1h"}, {"SSE:000001", "1d"}, {"HKEX:00700", "1d"}} {
 				a.open(tc.sym, tc.iv)

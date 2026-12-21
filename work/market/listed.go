@@ -141,6 +141,7 @@ func hkIndex(code, secid, name, pinyin string) Instrument {
 // Eastmoney's 1.600795 or 0.000001.
 func cnStock(ex, code string) Instrument {
 	in := Instrument{ID: ex + ":" + code, Code: code, Ticker: "1." + code, Tick: 0.01, Loc: shanghai, Opens: hm(9, 30), Venue: "上交所"}
+	in.Index = ex == "SSE" && strings.HasPrefix(code, "000") || ex == "SZSE" && strings.HasPrefix(code, "399")
 	if ex == "SZSE" {
 		in.Ticker, in.Venue = "0."+code, "深交所"
 	}

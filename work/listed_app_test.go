@@ -304,18 +304,17 @@ func TestAdjustButtons(t *testing.T) {
 	a.loading, a.bars = false, fakeBars(300, 86_400_000)
 	tt := newTester(a, true)
 	defer tt.Close()
-	toolbarCombo(t, tt, "A 股数据源", "自动", false)
 	toolbarCombo(t, tt, "复权方式", "前复权", false)
-	if e := a.barFeed("SSE:600795").(market.Eastmoney); e.Raw || strings.HasSuffix(a.share.key, " raw") {
-		t.Fatalf("raw before 不复权 was picked: %v, feed %q", e.Raw, a.share.key)
+	if e := a.barFeed("SSE:600795").(market.Eastmoney); e.Adjustment != market.AdjustmentForward || strings.HasSuffix(a.share.key, " raw") {
+		t.Fatalf("raw before 不复权 was picked: %v, feed %q", e.Adjustment, a.share.key)
 	}
 	gen := a.gen
-	selectToolbarOption(t, tt, "复权方式", "不复权")
-	if e := a.barFeed("SSE:600795").(market.Eastmoney); a.set.Adjustment != market.AdjustmentNone || a.gen == gen || !e.Raw || a.share.key != "SSE:600795 1d raw" {
-		t.Fatalf("不复权: set %s, reloaded %v, raw %v, feed %q", a.set.Adjustment, a.gen != gen, e.Raw, a.share.key)
+	selectComboOption(t, tt, "复权方式", "不复权")
+	if e := a.barFeed("SSE:600795").(market.Eastmoney); a.set.Adjustment != market.AdjustmentNone || a.gen == gen || e.Adjustment != market.AdjustmentNone || a.share.key != "SSE:600795 1d raw" {
+		t.Fatalf("不复权: set %s, reloaded %v, raw %v, feed %q", a.set.Adjustment, a.gen != gen, e.Adjustment, a.share.key)
 	}
-	selectToolbarOption(t, tt, "复权方式", "前复权")
-	if a.set.Adjustment != market.AdjustmentForward || a.barFeed("SSE:600795").(market.Eastmoney).Raw || a.share.key != "SSE:600795 1d" {
+	selectComboOption(t, tt, "复权方式", "前复权")
+	if a.set.Adjustment != market.AdjustmentForward || a.barFeed("SSE:600795").(market.Eastmoney).Adjustment != market.AdjustmentForward || a.share.key != "SSE:600795 1d" {
 		t.Fatalf("前复权 did not restore daily prices: preference=%q feed=%q", a.set.Adjustment, a.share.key)
 	}
 	a.open("SSE:600795", "1h")
@@ -332,12 +331,11 @@ func TestAdjustButtons(t *testing.T) {
 	a.open("SSE:000001", "1d")
 	tt.Frame()
 	tt.Frame()
-	toolbarCombo(t, tt, "A 股数据源", "自动", false)
 	toolbarCombo(t, tt, "复权方式", "不复权", true)
 	if a.set.Adjustment != market.AdjustmentForward || a.share.key != "SSE:000001 1d raw" {
 		t.Fatal("index did not keep raw prices and preserve the adjustment preference")
 	}
-	selectToolbarOption(t, tt, "A 股数据源", "腾讯行情")
+	selectSourceInSettings(t, tt, market.AShareTencent)
 	if a.set.AShareSource != market.AShareTencent || a.share.key != "SSE:000001 1d raw tencent" {
 		t.Fatalf("index source did not change immediately: %q", a.share.key)
 	}
