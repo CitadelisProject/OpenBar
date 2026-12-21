@@ -86,6 +86,7 @@ type settings struct {
 	HideDrawings bool    `json:",omitempty"`
 	TextTool     string  `json:",omitempty"`
 	BrushTool    string  `json:",omitempty"`
+	ShapeTool    string  `json:",omitempty"`
 	FibTool      string  `json:",omitempty"`
 	LineTool     string  `json:",omitempty"`
 	ProjTool     string  `json:",omitempty"`

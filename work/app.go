@@ -198,7 +198,7 @@ type application struct {
 	// The column's text tools under 文字: their menu.
 	textMenu           bool
 	lineMenu, projMenu bool
-	brushMenu, fibMenu bool // and those under 画笔 and 斐波那契回撤
+	brushMenu, fibMenu, shapeMenu bool // and those under 画笔, 斐波那契回撤 and 矩形
 	magnetMenu         bool // the magnet's: weak, strong, to indicators
 	// The object tree: open.
 	treeOpen bool

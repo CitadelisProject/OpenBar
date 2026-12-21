@@ -108,6 +108,12 @@ var drawTools = []drawTool{
 	{"vline", "垂直线", 1, svg("<path d='M8 1.5v4.6M8 9.9v4.6'/><circle cx='8' cy='8' r='1.6'/>")},
 	{"channel", "平行通道", 3, svg("<path d='M2 9.5 9.5 2M6.5 14 14 6.5'/><path d='M4.5 11.5l7-7' stroke-dasharray='1.4 1.8'/>")},
 	{"rect", "矩形", 2, svg("<rect x='2.5' y='4' width='11' height='8' rx='1'/>")},
+	{"rotrect", "旋转矩形", 3, svg("<path d='M2.5 9.5 8.5 3.5l5 5-6 6z'/>")},
+	{"circle", "圆形", 2, svg("<circle cx='8' cy='8' r='5.5'/>")},
+	{"ellipse", "椭圆", 2, svg("<ellipse cx='8' cy='8' rx='5.5' ry='4'/>")},
+	{"triangle", "三角形", 3, svg("<path d='M8 2.8 13.5 13H2.5z'/>")},
+	{"curve", "曲线", 3, svg("<path d='M2.5 12Q8 2 13.5 12'/>")},
+	{"double_curve", "双曲线", 4, svg("<path d='M2 12C5 2 11 14 14 4'/>")},
 	{"fib", "斐波那契回撤", 2, svg("<path d='M2 3h12M2 6h12M2 8.5h12M2 13h12'/>")},
 	{"fib_channel", "斐波那契通道", 3, svg("<path d='M2 7.5 7.5 2M2 11 11 2M2 14.5 14.5 2M5.5 14.5 14.5 5.5'/>")},
 	{"gann_box", "江恩箱", 2, svg("<rect x='2.5' y='2.5' width='11' height='11'/><path d='M2.5 13.5 13.5 2.5M2.5 2.5l11 11M8 2.5v11M2.5 8h11' stroke-width='.8'/>")},
@@ -405,6 +411,57 @@ func (a *application) hits(m mapper, d *drawing, x, y float32) bool {
 		ym := (y0 + y1) / 2
 		return near(l, y0, r, y0) || near(l, y1, r, y1) || near(l, y0, l, y1) || near(r, y0, r, y1) ||
 			midOn(d) && near(l, ym, r, ym)
+	case "ellipse":
+		cx, cy := (x0+x1)/2, (y0+y1)/2
+		rx, ry := float32(math.Abs(float64(x1-x0)))/2, float32(math.Abs(float64(y1-y0)))/2
+		if rx < 1 || ry < 1 {
+			return near(x0, y0, x1, y1)
+		}
+		dx, dy := (x-cx)/rx, (y-cy)/ry
+		norm := dx*dx + dy*dy
+		if backOn(d) {
+			return norm <= 1.0
+		}
+		return float32(math.Abs(math.Sqrt(float64(norm))-1))*min(rx, ry) <= hitTolerance
+	case "circle":
+		r := float32(math.Hypot(float64(x1-x0), float64(y1-y0)))
+		dist := float32(math.Hypot(float64(x-x0), float64(y-y0)))
+		if backOn(d) {
+			return dist <= r
+		}
+		return float32(math.Abs(float64(dist-r))) <= hitTolerance
+	case "curve":
+		if len(d.Pts) < 3 {
+			return near(x0, y0, x1, y1)
+		}
+		x2, y2 := m.xy(d.Pts[2])
+		return nearQuad(x, y, x0, y0, x2, y2, x1, y1, hitTolerance)
+	case "double_curve":
+		if len(d.Pts) < 4 {
+			return near(x0, y0, x1, y1)
+		}
+		x2, y2 := m.xy(d.Pts[2])
+		x3, y3 := m.xy(d.Pts[3])
+		return nearCubic(x, y, x0, y0, x2, y2, x3, y3, x1, y1, hitTolerance)
+	case "triangle":
+		if len(d.Pts) < 3 {
+			return near(x0, y0, x1, y1)
+		}
+		x2, y2 := m.xy(d.Pts[2])
+		if backOn(d) && inTriangle(x, y, x0, y0, x1, y1, x2, y2) {
+			return true
+		}
+		return near(x0, y0, x1, y1) || near(x1, y1, x2, y2) || near(x2, y2, x0, y0)
+	case "rotrect":
+		if len(d.Pts) < 3 {
+			return near(x0, y0, x1, y1)
+		}
+		x2, y2 := m.xy(d.Pts[2])
+		ox, oy := rotRectOffset(x0, y0, x1, y1, x2, y2)
+		if backOn(d) && (inTriangle(x, y, x0, y0, x1, y1, x1+ox, y1+oy) || inTriangle(x, y, x0, y0, x1+ox, y1+oy, x0+ox, y0+oy)) {
+			return true
+		}
+		return near(x0, y0, x1, y1) || near(x1, y1, x1+ox, y1+oy) || near(x1+ox, y1+oy, x0+ox, y0+oy) || near(x0+ox, y0+oy, x0, y0)
 	case "range":
 		return inside(x0, y0, x1, y1)
 	case "vprange":
@@ -785,6 +842,79 @@ func (a *application) drawOne(p *ui.Painter, plot ui.Rect, m mapper, k palette, 
 			strokeLine(p, l, box.Y+box.H/2, r, box.Y+box.H/2, 1, col.Alpha(0.6), lineDashed)
 		}
 		boxText(p, d, box, textColor(d, col))
+	case "ellipse":
+		cx, cy := (x0+x1)/2, (y0+y1)/2
+		rx, ry := float32(math.Abs(float64(x1-x0)))/2, float32(math.Abs(float64(y1-y0)))/2
+		if rx < 0.5 && ry < 0.5 {
+			break
+		}
+		path := ellipsePath(cx, cy, rx, ry)
+		if backOn(d) {
+			p.FillPath(&path, backColor(d, col))
+		}
+		p.StrokePath(&path, w, col)
+	case "circle":
+		r := float32(math.Hypot(float64(x1-x0), float64(y1-y0)))
+		if r < 0.5 {
+			break
+		}
+		path := ellipsePath(x0, y0, r, r)
+		if backOn(d) {
+			p.FillPath(&path, backColor(d, col))
+		}
+		p.StrokePath(&path, w, col)
+	case "curve":
+		if len(d.Pts) < 3 {
+			strokeLine(p, x0, y0, x1, y1, w, col, style)
+			break
+		}
+		x2, y2 := at(d.Pts[2])
+		strokeQuad(p, x0, y0, x2, y2, x1, y1, w, col)
+	case "double_curve":
+		if len(d.Pts) < 4 {
+			strokeLine(p, x0, y0, x1, y1, w, col, style)
+			break
+		}
+		x2, y2 := at(d.Pts[2])
+		x3, y3 := at(d.Pts[3])
+		strokeCubic(p, x0, y0, x2, y2, x3, y3, x1, y1, w, col)
+	case "triangle":
+		if len(d.Pts) < 3 {
+			strokeLine(p, x0, y0, x1, y1, w, col, style)
+			break
+		}
+		x2, y2 := at(d.Pts[2])
+		var path ui.Path
+		path.MoveTo(x0, y0)
+		path.LineTo(x1, y1)
+		path.LineTo(x2, y2)
+		path.Close()
+		if backOn(d) {
+			p.FillPath(&path, backColor(d, col))
+		}
+		strokeLine(p, x0, y0, x1, y1, w, col, style)
+		strokeLine(p, x1, y1, x2, y2, w, col, style)
+		strokeLine(p, x2, y2, x0, y0, w, col, style)
+	case "rotrect":
+		if len(d.Pts) < 3 {
+			strokeLine(p, x0, y0, x1, y1, w, col, style)
+			break
+		}
+		x2, y2 := at(d.Pts[2])
+		ox, oy := rotRectOffset(x0, y0, x1, y1, x2, y2)
+		var path ui.Path
+		path.MoveTo(x0, y0)
+		path.LineTo(x1, y1)
+		path.LineTo(x1+ox, y1+oy)
+		path.LineTo(x0+ox, y0+oy)
+		path.Close()
+		if backOn(d) {
+			p.FillPath(&path, backColor(d, col))
+		}
+		strokeLine(p, x0, y0, x1, y1, w, col, style)
+		strokeLine(p, x1, y1, x1+ox, y1+oy, w, col, style)
+		strokeLine(p, x1+ox, y1+oy, x0+ox, y0+oy, w, col, style)
+		strokeLine(p, x0+ox, y0+oy, x0, y0, w, col, style)
 	case "fib":
 		a.drawFib(p, plot, m, d, x0, y0, x1, y1, col, w)
 	case "fib_channel":
@@ -1252,4 +1382,117 @@ func drawCallout(p *ui.Painter, d *drawing, x0, y0, x1, y1 float32, col, bg, ink
 	p.Border(box, col, 1.5, 6)
 	p.RichText(x1-tw/2, y1-th/2, 0, sp)
 	return box
+}
+
+func ellipsePath(cx, cy, rx, ry float32) ui.Path {
+	const segs = 64
+	var path ui.Path
+	for i := range segs {
+		a := 2 * math.Pi * float64(i) / segs
+		x := cx + rx*float32(math.Cos(a))
+		y := cy + ry*float32(math.Sin(a))
+		if i == 0 {
+			path.MoveTo(x, y)
+		} else {
+			path.LineTo(x, y)
+		}
+	}
+	path.Close()
+	return path
+}
+
+func inTriangle(px, py, x0, y0, x1, y1, x2, y2 float32) bool {
+	d1 := (px-x1)*(y0-y1) - (x0-x1)*(py-y1)
+	d2 := (px-x2)*(y1-y2) - (x1-x2)*(py-y2)
+	d3 := (px-x0)*(y2-y0) - (x2-x0)*(py-y0)
+	neg := d1 < 0 || d2 < 0 || d3 < 0
+	pos := d1 > 0 || d2 > 0 || d3 > 0
+	return !(neg && pos)
+}
+
+func rotRectOffset(x0, y0, x1, y1, x2, y2 float32) (float32, float32) {
+	dx, dy := x1-x0, y1-y0
+	l := float32(math.Hypot(float64(dx), float64(dy)))
+	if l == 0 {
+		return 0, 0
+	}
+	nx, ny := -dy/l, dx/l
+	dist := (x2-x0)*nx + (y2-y0)*ny
+	return nx * dist, ny * dist
+}
+
+func strokeQuad(p *ui.Painter, x0, y0, cx, cy, x1, y1, w float32, col mygostyle.Color) {
+	const segs = 32
+	var path ui.Path
+	for i := 0; i <= segs; i++ {
+		t := float32(i) / segs
+		u := 1 - t
+		x := u*u*x0 + 2*u*t*cx + t*t*x1
+		y := u*u*y0 + 2*u*t*cy + t*t*y1
+		if i == 0 {
+			path.MoveTo(x, y)
+		} else {
+			path.LineTo(x, y)
+		}
+	}
+	p.StrokePath(&path, w, col)
+}
+
+func strokeCubic(p *ui.Painter, x0, y0, cx1, cy1, cx2, cy2, x1, y1, w float32, col mygostyle.Color) {
+	const segs = 40
+	var path ui.Path
+	for i := 0; i <= segs; i++ {
+		t := float32(i) / segs
+		u := 1 - t
+		x := u*u*u*x0 + 3*u*u*t*cx1 + 3*u*t*t*cx2 + t*t*t*x1
+		y := u*u*u*y0 + 3*u*u*t*cy1 + 3*u*t*t*cy2 + t*t*t*y1
+		if i == 0 {
+			path.MoveTo(x, y)
+		} else {
+			path.LineTo(x, y)
+		}
+	}
+	p.StrokePath(&path, w, col)
+}
+
+func segDist(px, py, x0, y0, x1, y1 float32) float32 {
+	dx, dy := x1-x0, y1-y0
+	l2 := dx*dx + dy*dy
+	if l2 == 0 {
+		return float32(math.Hypot(float64(px-x0), float64(py-y0)))
+	}
+	t := min(max(((px-x0)*dx+(py-y0)*dy)/l2, 0), 1)
+	return float32(math.Hypot(float64(px-(x0+t*dx)), float64(py-(y0+t*dy))))
+}
+
+func nearQuad(px, py, x0, y0, cx, cy, x1, y1, tol float32) bool {
+	const segs = 24
+	lx, ly := x0, y0
+	for i := 1; i <= segs; i++ {
+		t := float32(i) / segs
+		u := 1 - t
+		x := u*u*x0 + 2*u*t*cx + t*t*x1
+		y := u*u*y0 + 2*u*t*cy + t*t*y1
+		if segDist(px, py, lx, ly, x, y) <= tol {
+			return true
+		}
+		lx, ly = x, y
+	}
+	return false
+}
+
+func nearCubic(px, py, x0, y0, cx1, cy1, cx2, cy2, x1, y1, tol float32) bool {
+	const segs = 32
+	lx, ly := x0, y0
+	for i := 1; i <= segs; i++ {
+		t := float32(i) / segs
+		u := 1 - t
+		x := u*u*u*x0 + 3*u*u*t*cx1 + 3*u*t*t*cx2 + t*t*t*x1
+		y := u*u*u*y0 + 3*u*u*t*cy1 + 3*u*t*t*cy2 + t*t*t*y1
+		if segDist(px, py, lx, ly, x, y) <= tol {
+			return true
+		}
+		lx, ly = x, y
+	}
+	return false
 }
