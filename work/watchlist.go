@@ -25,7 +25,7 @@ type watchSection struct{ key, label string }
 // sections are the markets the watchlist parts, in their first order.
 var sections = []watchSection{{"crypto", "加密货币"}, {"perp", "永续合约"}, {"futures", "期货"}, {"fx", "外汇"}, {"us", "美股"},
 	{"cn", "A股"}, {"hk", "港股"}, {"kr", "韩股"}, {"jp", "日股"}, {"in", "印股"}, {"br", "巴西股"}, {"uk", "英股"}, {"eu", "欧股"},
-	{"pk", "巴基斯坦股"}, {"ru", "俄股"}}
+	{"pk", "巴基斯坦股"}, {"ru", "俄股"}, {"sa", "沙特股"}}
 
 // indexSections are the sections of the indices named on TradingView's TVC:
 // their markets'.
@@ -64,6 +64,8 @@ func sectionOf(sym string) string {
 		return "pk"
 	case market.IsMOEX(sym):
 		return "ru"
+	case market.IsTadawul(sym):
+		return "sa"
 	case market.IsEurope(sym):
 		return market.EuropeSection(sym)
 	case market.IsOanda(sym):

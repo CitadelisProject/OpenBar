@@ -2324,6 +2324,9 @@ var en = map[string]string{
 	"巴基斯坦全股指数":        "PSX All Share Index",
 	"俄罗斯 MOEX 指数":     "MOEX Russia Index",
 	"俄罗斯 RTS 指数":      "RTS Index",
+	"沙特股":             "Saudi Arabia",
+	"沙特交易所":           "Tadawul",
+	"沙特 TASI 指数":      "Tadawul All Share Index",
 
 	"延迟 %d 分钟": "Delayed %dm",
 	"行情来自 %s，延迟 %d 分钟：%s的免费行情都晚到，价格是交易所的真实成交。在「设置 › 数据源」填上 Twelve Data API Key 可以换成实时行情": "Data from %s, delayed %d minutes: free %s quotes all come late, though the prices are the exchange's real trades. Enter a Twelve Data API key in Settings › Data source for real-time quotes",
