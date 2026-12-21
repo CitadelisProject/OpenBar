@@ -851,12 +851,12 @@ if barstate.islast
 	tt.Frame()
 	click(t, tt, "状态行中的输入")
 	click(t, tt, "始终隐藏")
-	if !ind.NoStatusInputs || tt.HasText("Shape Style Test 14") {
-		t.Fatalf("状态行中的输入 left NoStatusInputs %v, legend row still shows 14", ind.NoStatusInputs)
+	if ind.LegendInputs != "hide" || tt.HasText("Shape Style Test 14") {
+		t.Fatalf("状态行中的输入 left LegendInputs %q, legend row still shows 14", ind.LegendInputs)
 	}
 	click(t, tt, "取消")
-	if ind.itemHidden("shape:0") || ind.itemHidden("boxes") || ind.NoStatusValues || ind.NoStatusInputs {
-		t.Fatalf("取消 kept changes: Hide %v NoStatusValues %v NoStatusInputs %v", ind.Hide, ind.NoStatusValues, ind.NoStatusInputs)
+	if ind.itemHidden("shape:0") || ind.itemHidden("boxes") || ind.NoStatusValues || ind.LegendInputs != "" {
+		t.Fatalf("取消 kept changes: Hide %v NoStatusValues %v LegendInputs %q", ind.Hide, ind.NoStatusValues, ind.LegendInputs)
 	}
 	// Shape location and precision overrides persist through fix and clone.
 	ind.setShapeLoc(0, pine.LocAboveBar)

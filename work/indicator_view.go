@@ -291,7 +291,7 @@ func (a *application) switches(t *ui.Theme, k palette, ind *indicator, kind *ind
 func (a *application) legendRow(t *ui.Theme, k palette, ind *indicator, kind *indKind, i int, drag bool, dragging *ui.Signal[bool]) {
 	owner := a.cell
 	id := ind.ID
-	showInputs := ind.LegendInputs == "show" || (ind.LegendInputs != "hide" && !ind.NoStatusInputs && a.set.Chart.IndInputs)
+	showInputs := ind.LegendInputs == "show" || ind.LegendInputs == "" && a.set.Chart.IndInputs
 	param := ""
 	if showInputs {
 		param = ind.paramText()
@@ -1411,15 +1411,10 @@ func (a *application) indicatorStylePage(t *ui.Theme, k palette, kind *indKind, 
 	})
 	if len(kind.params) > 0 || kind.source || kind.offset {
 		section(t, "输入值")
-		mode := ind.LegendInputs
-		if mode == "" && ind.NoStatusInputs {
-			mode = "hide"
-		}
 		inputModes := []option{{"", "跟随全局"}, {"show", "始终显示"}, {"hide", "始终隐藏"}}
 		row("状态行中的输入", func() {
-			a.dropdown("状态行中的输入", inputModes, mode, func(mode string) {
+			a.dropdown("状态行中的输入", inputModes, ind.LegendInputs, func(mode string) {
 				ind.LegendInputs = mode
-				ind.NoStatusInputs = mode == "hide"
 				a.refreshIndicator()
 			}).Style(mygostyle.Width(170), mygostyle.MinWidth(170))
 		})

@@ -29,20 +29,18 @@ func withIndicators(keys ...string) *application {
 
 func TestLegendInputVisibilityOverrides(t *testing.T) {
 	for _, tc := range []struct {
-		name, mode                 string
-		global, legacyHidden, want bool
+		name, mode   string
+		global, want bool
 	}{
 		{name: "global on", global: true, want: true},
 		{name: "global off", global: false},
-		{name: "force show", mode: "show", legacyHidden: true, want: true},
+		{name: "force show", mode: "show", want: true},
 		{name: "force hide", mode: "hide", global: true, want: false},
-		{name: "legacy hide", global: true, legacyHidden: true, want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := withIndicators("ma")
 			a.set.Chart.IndInputs = tc.global
 			a.indicators[0].LegendInputs = tc.mode
-			a.indicators[0].NoStatusInputs = tc.legacyHidden
 			tt := newTester(a, true)
 			if got := tt.HasText("MA 5"); got != tc.want {
 				t.Fatalf("input visible = %v, want %v; texts=%v", got, tc.want, tt.Texts())
@@ -1269,5 +1267,14 @@ func TestLegendLongInputsKeepButtons(t *testing.T) {
 	shot(t, tt, "legend-no-title")
 	if a.set.Chart.IndTitles || x >= named {
 		t.Fatalf("without 指标名称 指标设置 is at x %v, %v with it", x, named)
+	}
+}
+
+// An indicator whose inputs a file from before the three choices hid keeps
+// them hidden, whatever the chart's 指标输入 says.
+func TestLegacyHiddenInputsStayHidden(t *testing.T) {
+	s := parseSettings([]byte(`{"Charts":[{"Symbol":"BTCUSDT","Interval":"1h","Indicators":[{"ID":1,"Kind":"ma","Params":[5],"NoStatusInputs":true}]}]}`))
+	if got := s.Charts[0].Indicators[0].LegendInputs; got != "hide" {
+		t.Fatalf("LegendInputs %q, want hide", got)
 	}
 }
