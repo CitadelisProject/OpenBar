@@ -831,6 +831,22 @@ func init() {
 		}},
 		"str.format_time": {params: []string{"time", "format", "timezone"}, compile: compileFormatTime},
 
+		"str.split": {params: []string{"string", "separator"}, compile: func(c *compiler, a []cx, x *callX) (cx, error) {
+			if !given(a[0]) || !given(a[1]) || a[0].k != kStr || a[1].k != kStr {
+				return cx{}, errAt(x.t, "str.split 要两段文字")
+			}
+			c.s.arrays = true
+			out := numX(func(m *Machine) float64 {
+				parts := strings.Split(a[0].s(m), a[1].s(m))
+				ids := make([]float64, len(parts))
+				for i, p := range parts {
+					ids[i] = m.intern(p)
+				}
+				return m.newArray(ids, false)
+			})
+			out.ref = ref{arr: true, elem: "string"}
+			return out, nil
+		}},
 		"str.length": {params: []string{"string"}, pure: true, compile: func(c *compiler, a []cx, x *callX) (cx, error) {
 			if !given(a[0]) || a[0].k != kStr {
 				return cx{}, errAt(x.t, "str.length 要一段文字")

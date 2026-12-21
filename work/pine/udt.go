@@ -57,9 +57,6 @@ func (m *Machine) addInst(o inst) float64 {
 func (c *compiler) typeRef(typ string, t token) (r ref, str bool, err error) {
 	if elem, ok := strings.CutPrefix(typ, "array<"); ok {
 		elem = strings.TrimSuffix(elem, ">")
-		if elem == "string" {
-			return ref{}, false, errAt(t, "OpenBar 还不支持文字的数组")
-		}
 		if _, _, err := c.typeRef(elem, t); err != nil {
 			return ref{}, false, err
 		}

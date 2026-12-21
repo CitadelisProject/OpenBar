@@ -55,20 +55,27 @@ type cx struct {
 // chart.point or of a type of the script's own (see obj.go and udt.go).
 // The zero ref is a plain number.
 type ref struct {
-	arr  bool
+	arr  bool   // the id of an array, a map or a matrix, kept among the machine's arrays
+	coll string // collMap or collMatrix for those; "" an array's
+	key  string // a map's keys' type
 	elem string // as written, as float or line; "" when not followed
 	obj  string
 }
 
+const (
+	collMap    = "map"
+	collMatrix = "matrix"
+)
+
 // or is r, with what it does not know taken from o.
 func (r ref) or(o ref) ref {
-	return ref{arr: r.arr || o.arr, elem: cmp.Or(r.elem, o.elem), obj: cmp.Or(r.obj, o.obj)}
+	return ref{arr: r.arr || o.arr, coll: cmp.Or(r.coll, o.coll), key: cmp.Or(r.key, o.key), elem: cmp.Or(r.elem, o.elem), obj: cmp.Or(r.obj, o.obj)}
 }
 
 // elemRef is what an element of the array r refers to.
 func (r ref) elemRef() ref {
 	switch r.elem {
-	case "", "int", "float", "bool", "color", "table":
+	case "", "int", "float", "bool", "color", "table", "string":
 		return ref{}
 	}
 	return ref{obj: r.elem}
