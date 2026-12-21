@@ -182,6 +182,34 @@ func TestBackupUSDaysApplyQfq(t *testing.T) {
 	}
 }
 
+// Sina dates its days; Yahoo's open at 9:30 New York time. Stamped at
+// midnight, a day served by the backup sat next to Yahoo's own in the cache
+// and every candle showed twice.
+func TestBackupUSDaysOpenAt930(t *testing.T) {
+	client := backupClient(t, func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.String(), "reinstatement/") {
+			return backupReply(200, []byte(`var MU_qfq= {"data":[{"d":"2026-01-02","f":"1","c":"0"}]};`)), nil
+		}
+		body := `var _x=([` +
+			`{"d":"2026-10-30","o":"100","h":"110","l":"90","c":"105","v":"500"},` +
+			`{"d":"2026-12-18","o":"100","h":"110","l":"90","c":"105","v":"1000"}]);`
+		return backupReply(200, []byte(body)), nil
+	})
+	bars, err := Backup{HTTP: client}.Klines(context.Background(), "US:MU", "1d", 0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bars) != 2 {
+		t.Fatalf("got %d bars: %+v", len(bars), bars)
+	}
+	// Summer time and winter time: 13:30 and 14:30 UTC.
+	for i, want := range []time.Time{time.Date(2026, 10, 30, 13, 30, 0, 0, time.UTC), time.Date(2026, 12, 18, 14, 30, 0, 0, time.UTC)} {
+		if bars[i].T != want.UnixMilli() {
+			t.Errorf("day %d opens at %s, want %s", i, time.UnixMilli(bars[i].T).UTC(), want)
+		}
+	}
+}
+
 func TestBackupFutureGrouping(t *testing.T) {
 	client := backupClient(t, func(r *http.Request) (*http.Response, error) {
 		if !strings.Contains(r.URL.String(), "GlobalService.getMink") || r.URL.Query().Get("symbol") != "NQ" {

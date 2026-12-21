@@ -758,6 +758,9 @@ func (b Backup) sinaUSDays(ctx context.Context, m backupMarket) ([]Bar, error) {
 		return nil, err
 	}
 	bars := sinaDaily(rows, newYork)
+	for i := range bars { // Yahoo's days open at 9:30, not midnight: else the cache keeps both
+		bars[i].T = rthStart(bars[i].T)
+	}
 	factors, _ := b.qfqCache().get(ctx, b, m.code) // 前复权, as Eastmoney's fqt=1 and Yahoo's adjclose
 	applySinaQfq(bars, factors)
 	return bars, nil
