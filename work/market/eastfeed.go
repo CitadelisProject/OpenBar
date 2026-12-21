@@ -289,7 +289,7 @@ func (e Eastmoney) Klines(ctx context.Context, symbol, interval string, end int6
 			}
 		}
 	}
-	if err := ctx.Err(); err != nil {
+	if err := ctxErr(ctx); err != nil {
 		return nil, err
 	}
 	if err != nil {

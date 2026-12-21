@@ -99,8 +99,8 @@ func (e Eastmoney) tdxPeriodKlines(ctx context.Context, in Instrument, interval 
 			best = bars
 		}
 	}
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
+	if err := ctxErr(ctx); err != nil {
+		return nil, err
 	}
 	if last != nil {
 		return nil, last

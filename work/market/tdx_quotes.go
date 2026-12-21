@@ -232,7 +232,7 @@ func (e Eastmoney) tdxQuotes(ctx context.Context, ids []string) ([]Ticker, error
 		}
 		last = err
 	}
-	if err := ctx.Err(); err != nil {
+	if err := ctxErr(ctx); err != nil {
 		return nil, err
 	}
 	return nil, last

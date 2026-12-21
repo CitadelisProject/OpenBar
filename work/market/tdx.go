@@ -22,6 +22,19 @@ const (
 // A connection has one caller at a time; each request owns its deadline.
 type tdxConn struct{ net.Conn }
 
+// ctxErr is ctx's error, and DeadlineExceeded as soon as its deadline is
+// past: a connection's deadline, set from it, can fire before ctx's own
+// timer marks it done.
+func ctxErr(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if d, ok := ctx.Deadline(); ok && !time.Now().Before(d) {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
 func dialTDX(ctx context.Context, address string) (*tdxConn, error) {
 	conn, err := (&net.Dialer{Timeout: tdxTimeout}).DialContext(ctx, "tcp", address)
 	if err != nil {
@@ -65,10 +78,8 @@ func (c *tdxConn) request(ctx context.Context, packet []byte) (body []byte, err 
 		c.SetDeadline(time.Time{})
 		if err != nil {
 			c.Close() // A failed frame cannot be reused as the next response.
-			if ctx.Err() != nil {
-				err = ctx.Err()
-			} else if d, ok := ctx.Deadline(); ok && !time.Now().Before(d) {
-				err = context.DeadlineExceeded
+			if cerr := ctxErr(ctx); cerr != nil {
+				err = cerr
 			}
 		}
 	}()
