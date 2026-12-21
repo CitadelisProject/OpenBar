@@ -170,34 +170,17 @@ func (a *application) drawingDialog(t *ui.Theme, k palette) {
 					})
 				})
 			})
-			a.drawDialogButtons(k, d, tool, func() { reset.Set(reset.Peek() + 1) })
+			a.drawDialogButtons(k, d, func() { reset.Set(reset.Peek() + 1) })
 		})
 	}, func() { a.closeDrawing(false) })
 }
 
-func (a *application) drawDialogButtons(k palette, d *drawing, tool drawTool, reset func()) {
+func (a *application) drawDialogButtons(k palette, d *drawing, reset func()) {
 	ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(64), mygostyle.NoShrink(true), mygostyle.Padding(0, 20), mygostyle.Gap(10), mygostyle.Align(mygostyle.Center), mygostyle.BorderColor(k.line), mygostyle.BorderWidth(1, 0, 0, 0)).Children(func() {
-		isDefault := modelValue(a, func() bool {
-			def, kept := a.set.DrawDefaults[d.Kind]
-			return kept && reflect.DeepEqual(def, styleOf(*d))
-		})
-		ui.Button(func() string {
-			if isDefault.Get() {
-				return lang.T("已是默认")
-			}
-			return lang.T("存为默认")
-		}).Key("drawing-save-default").Tooltip(lang.F("以后新画的%s都用这个样式", lang.T(tool.label))).OnClick(func() {
-			if !isDefault.Peek() {
-				a.saveDrawingStyle(d)
-			}
-		})
 		ui.Button(lang.T("恢复默认")).Key("drawing-reset").Tooltip(lang.T("换回默认的样式，位置不变")).OnClick(func() {
-			fresh := a.newDrawing(d.Kind, d.ID, 0)
-			fresh.Pts, fresh.Locked, fresh.Text = d.Pts, d.Locked, d.Text
+			fresh := builtinDrawing(d.Kind) // the style kept is this one's, as last confirmed
+			fresh.ID, fresh.Pts, fresh.Locked, fresh.Text = d.ID, d.Pts, d.Locked, d.Text
 			*d = fresh
-			if hasLevels(d.Kind) && len(d.Levels) == 0 {
-				d.Levels = builtinDrawing(d.Kind).Levels
-			}
 			reset()
 			a.previewDrawing()
 		})
