@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"sort"
 
 	"candle/market"
 )
@@ -55,9 +54,6 @@ func (a *application) recoverPineHistory() {
 				}
 				if err != nil {
 					return
-				}
-				if !network {
-					got = got[:sort.Search(len(got), func(i int) bool { return got[i].T >= before })]
 				}
 				if len(got) == 0 {
 					a.pineHistoryStopped = true
