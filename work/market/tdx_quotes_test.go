@@ -1,6 +1,7 @@
 package market
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -117,7 +118,6 @@ func TestTDXQuoteMalformedResponses(t *testing.T) {
 	}
 	for _, malformed := range [][]byte{
 		append(slices.Clone(body), 0),
-		tdxTestQuoteBody([]tdxQuoteSample{{1, in.Code, 1000, 10}}),
 		tdxTestQuoteBody([]tdxQuoteSample{{0, in.Code, -1, 10}}),
 		tdxTestQuoteBody([]tdxQuoteSample{{0, in.Code, 1, -10}}),
 		tdxTestQuoteBody([]tdxQuoteSample{{0, in.Code, math.MaxInt64, 1}}),
@@ -127,10 +127,17 @@ func TestTDXQuoteMalformedResponses(t *testing.T) {
 			t.Fatalf("accepted malformed quote %x", malformed)
 		}
 	}
-	duplicates := tdxTestQuoteBody([]tdxQuoteSample{{0, in.Code, 1, 10}, {0, in.Code, 1, 10}})
+	// TDX answers a code it does not list with another market's record: it
+	// is read past, as a second one of a market asked for is.
 	other, _ := InstrumentOf("SSE:600795")
-	if _, err := tdxQuoteBody(duplicates, map[string]Instrument{in.Ticker: in, other.Ticker: other}); err == nil {
-		t.Fatal("accepted duplicate quotes")
+	for _, body := range [][]byte{
+		tdxTestQuoteBody([]tdxQuoteSample{{0, in.Code, 1000, 10}, {1, "600839", 500, 1}}),
+		tdxTestQuoteBody([]tdxQuoteSample{{0, in.Code, 1000, 10}, {0, in.Code, 1, 10}}),
+	} {
+		got, err := tdxQuoteBody(body, map[string]Instrument{in.Ticker: in, other.Ticker: other})
+		if err != nil || len(got) != 1 || got[0].Symbol != in.ID || got[0].Last != 10 {
+			t.Fatalf("a record not asked for: %+v, %v", got, err)
+		}
 	}
 	c := &tdxConn{}
 	for _, ins := range [][]Instrument{nil, make([]Instrument, 81), {hkStock("00700")}, {cnStock("SSE", "60079x")}} {
@@ -355,13 +362,18 @@ func TestTDXQuoteUnsupportedBatchAndSource(t *testing.T) {
 		http.Error(w, "unexpected provider", http.StatusInternalServerError)
 	}))
 	defer httpServer.Close()
-	address := newTDXTestServer(t, func([]byte) []byte {
-		t.Error("unsupported quote request reached TDX")
-		return nil
+	// Asked with others, the one of unknown units goes unpriced and theirs
+	// still come.
+	address := newTDXTestServer(t, func(req []byte) []byte {
+		if bytes.Contains(req, []byte(unknown.Code)) {
+			t.Error("unsupported quote request reached TDX")
+		}
+		return tdxTestFrame(t, 0x053e, tdxTestQuoteBody([]tdxQuoteSample{{1, known.Code, 4077, -17}}), true)
 	})
 	e := Eastmoney{AShareSource: AShareTDX, TDX: address, HTTP: httpServer.Client(), His: httpServer.URL, Push: httpServer.URL, Tencent: httpServer.URL}
-	if got, err := e.Quotes(context.Background(), []string{known.ID, unknown.ID}); err == nil || got != nil {
-		t.Fatalf("unsupported TDX units swallowed: %+v, %v", got, err)
+	want := []Ticker{{Symbol: known.ID, Last: 4.077, Open: 4.060}}
+	if got, err := e.Quotes(context.Background(), []string{known.ID, unknown.ID}); err != nil || !slices.Equal(got, want) {
+		t.Fatalf("a market of unknown units with 510300: %+v, %v; want %+v", got, err, want)
 	}
 	if httpCalls.Load() != 0 {
 		t.Fatalf("unsupported TDX units switched provider: %d HTTP requests", httpCalls.Load())
@@ -369,18 +381,20 @@ func TestTDXQuoteUnsupportedBatchAndSource(t *testing.T) {
 }
 
 func TestTDXQuoteMixedSecurityUnits(t *testing.T) {
-	ids := []string{"SSE:600795", "SZSE:000001", "SSE:510300", "SZSE:159915", "SSE:113052", "SZSE:127045", "SSE:000001", "SZSE:399001"}
+	ids := []string{"SSE:600795", "SZSE:000001", "SSE:510300", "SZSE:159915", "SSE:113052", "SZSE:127045", "SSE:000001", "SZSE:399001", "SSE:111016"}
 	samples := []tdxQuoteSample{
 		{1, "600795", 542, 4}, {0, "000001", 1050, -50},
 		{1, "510300", 4077, -17}, {0, "159915", 2392, 8},
 		{1, "113052", 1106400, -6400}, {0, "127045", 1234567, 433},
 		{1, "000001", 407712, -1712}, {0, "399001", 1234567, -4567},
+		{1, "111016", 1232500, -2500},
 	}
 	want := []Ticker{
 		{Symbol: ids[0], Last: 5.42, Open: 5.46}, {Symbol: ids[1], Last: 10.50, Open: 10.00},
 		{Symbol: ids[2], Last: 4.077, Open: 4.060}, {Symbol: ids[3], Last: 2.392, Open: 2.400},
 		{Symbol: ids[4], Last: 110.64, Open: 110.00}, {Symbol: ids[5], Last: 123.4567, Open: 123.5000},
 		{Symbol: ids[6], Last: 4077.12, Open: 4060.00}, {Symbol: ids[7], Last: 12345.67, Open: 12300.00},
+		{Symbol: ids[8], Last: 123.25, Open: 123.00},
 	}
 	address := newTDXTestServer(t, func([]byte) []byte {
 		return tdxTestFrame(t, 0x053e, tdxTestQuoteBody(samples), true)

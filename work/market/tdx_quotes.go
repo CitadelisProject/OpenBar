@@ -35,7 +35,7 @@ func tdxQuoteDivisor(market byte, code string) (float64, error) {
 	switch market {
 	case 1:
 		switch code[:3] {
-		case "110", "113", "118": // Shanghai convertible bonds.
+		case "110", "111", "113", "118": // Shanghai convertible bonds.
 			return 10000, nil
 		case "000": // Shanghai indices, including ones outside the built-in list.
 			return 100, nil
@@ -96,6 +96,9 @@ func (c *tdxConn) quotes(ctx context.Context, ins []Instrument) ([]Ticker, error
 
 // Quote units depend on the security type. The previous close is
 // a signed difference from the current price, not the session's open.
+// A code TDX does not list, as a bond since redeemed, comes back as another
+// market's record: one not asked for, or asked for again, is read past, and
+// the code asked for goes unpriced.
 func tdxQuoteBody(body []byte, bySecid map[string]Instrument) ([]Ticker, error) {
 	if len(body) < 4 {
 		return nil, io.ErrUnexpectedEOF
@@ -112,15 +115,16 @@ func tdxQuoteBody(body []byte, bySecid map[string]Instrument) ([]Ticker, error) 
 			return nil, io.ErrUnexpectedEOF
 		}
 		secid := strconv.Itoa(int(body[pos])) + "." + string(body[pos+1:pos+7])
-		in, ok := bySecid[secid]
-		if !ok || seen[secid] {
-			return nil, fmt.Errorf("tdx unexpected quote %q", secid)
+		in, asked := bySecid[secid]
+		asked = asked && !seen[secid]
+		divisor := 0.0
+		if asked {
+			var err error
+			if divisor, err = tdxQuoteDivisor(body[pos], string(body[pos+1:pos+7])); err != nil {
+				return nil, err
+			}
+			seen[secid] = true
 		}
-		divisor, err := tdxQuoteDivisor(body[pos], string(body[pos+1:pos+7]))
-		if err != nil {
-			return nil, err
-		}
-		seen[secid] = true
 		pos += 9
 		var prices [9]int64
 		for k := range prices {
@@ -156,6 +160,9 @@ func tdxQuoteBody(body []byte, bySecid map[string]Instrument) ([]Ticker, error) 
 			return nil, io.ErrUnexpectedEOF
 		}
 		pos += 4 // Change speed and activity counter.
+		if !asked {
+			continue
+		}
 		previous, err := tdxAddPrice(prices[0], prices[1])
 		if err != nil || prices[0] < 0 || previous < 0 {
 			return nil, fmt.Errorf("tdx quote %s: invalid price", secid)
@@ -174,13 +181,24 @@ func tdxQuoteBody(body []byte, bySecid map[string]Instrument) ([]Ticker, error) 
 	return out, nil
 }
 
+// tdxQuotes leaves out the markets whose quote units it does not know, with
+// no price for them rather than a guessed one, so one of them in a watchlist
+// does not cost the others theirs.
 func (e Eastmoney) tdxQuotes(ctx context.Context, ids []string) ([]Ticker, error) {
 	var ins []Instrument
 	for _, id := range ids {
-		if IsAShare(id) && !slices.ContainsFunc(ins, func(in Instrument) bool { return in.ID == id }) {
-			in, _ := InstrumentOf(id)
-			ins = append(ins, in)
+		if !IsAShare(id) || slices.ContainsFunc(ins, func(in Instrument) bool { return in.ID == id }) {
+			continue
 		}
+		in, _ := InstrumentOf(id)
+		market, err := tdxMarket(in)
+		if err == nil {
+			_, err = tdxQuoteDivisor(market, in.Code)
+		}
+		if err != nil {
+			continue
+		}
+		ins = append(ins, in)
 	}
 	if len(ins) == 0 {
 		return nil, ctx.Err()
