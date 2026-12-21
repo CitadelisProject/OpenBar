@@ -1230,6 +1230,12 @@ func (c *compiler) method(recv cx, name string, x *callX, sc *scope) (cx, error)
 		return c.udtCall(u, name, &recv, x, sc)
 	}
 	if recv.arr {
+		switch recv.coll {
+		case collMap:
+			return c.mapCall(name, &recv, x, sc)
+		case collMatrix:
+			return c.matrixCall(name, &recv, x, sc)
+		}
 		return c.arrayCall(name, &recv, x, sc)
 	}
 	raw, err := c.rawArgs(x, sc)
@@ -1332,8 +1338,10 @@ func (c *compiler) call(x *callX, sc *scope) (cx, error) {
 		return cx{}, errAt(x.t, "OpenBar 还不支持 %s", x.fn)
 	case "array":
 		return c.arrayCall(name, nil, x, sc)
-	case "matrix", "map":
-		return cx{}, errAt(x.t, "OpenBar 不支持 %s（矩阵、map）", x.fn)
+	case "map":
+		return c.mapCall(name, nil, x, sc)
+	case "matrix":
+		return c.matrixCall(name, nil, x, sc)
 	}
 	b, ok := builtinFuncs[x.fn]
 	if !ok && c.version < 5 {

@@ -62,6 +62,35 @@ func (c *compiler) typeRef(typ string, t token) (r ref, str bool, err error) {
 		}
 		return ref{arr: true, elem: elem}, false, nil
 	}
+	if args, ok := strings.CutPrefix(typ, "map<"); ok {
+		key, elem, _ := strings.Cut(strings.TrimSuffix(args, ">"), ",")
+		kr, _, err := c.typeRef(key, t)
+		if err != nil {
+			return ref{}, false, err
+		}
+		if kr != (ref{}) {
+			return ref{}, false, errAt(t, "map 的键要是数值或文字")
+		}
+		er, _, err := c.typeRef(elem, t)
+		if err != nil {
+			return ref{}, false, err
+		}
+		if er.arr {
+			return ref{}, false, errAt(t, "map 的值不能是数组、matrix 或 map")
+		}
+		return ref{arr: true, coll: collMap, key: key, elem: elem}, false, nil
+	}
+	if elem, ok := strings.CutPrefix(typ, "matrix<"); ok {
+		elem = strings.TrimSuffix(elem, ">")
+		er, _, err := c.typeRef(elem, t)
+		if err != nil {
+			return ref{}, false, err
+		}
+		if er != (ref{}) {
+			return ref{}, false, errAt(t, "OpenBar 的 matrix 只装数值和文字")
+		}
+		return ref{arr: true, coll: collMatrix, elem: elem}, false, nil
+	}
 	switch typ {
 	case "string":
 		return ref{}, true, nil
@@ -348,7 +377,7 @@ func (c *compiler) takes(typ string, v cx, loose bool) bool {
 		return false
 	case str || v.k == kStr:
 		return str && v.k == kStr
-	case v.k != kFloat || r.arr != v.arr:
+	case v.k != kFloat || r.arr != v.arr || r.coll != v.coll:
 		return false
 	case r.arr && v.elem == "":
 		return loose

@@ -22,7 +22,7 @@ records what it says. `go test ./pine` fails while this file and the compiler di
 | array<float> generics | Supported |
 | array<string> | Supported |
 | matrix<float> | Not supported |
-| map<string, float> | Not supported |
+| map<string, float> | Supported |
 | enum | Not supported |
 | import | Not supported |
 | export (libraries) | Not supported |
@@ -36,7 +36,7 @@ records what it says. `go test ./pine` fails while this file and the compiler di
 | `str.*` | `contains(` `format(` `format_time(` `length(` `lower(` `split(` `tostring(` `upper(` | — | `endswith(` `match(` `pos(` `repeat(` `replace(` `replace_all(` `startswith(` `substring(` `tonumber(` `trim(` |
 | `array.*` | `avg(` `binary_search(` `clear(` `concat(` `copy(` `fill(` `first(` `from(` `get(` `includes(` `indexof(` `insert(` `join(` `last(` `lastindexof(` `max(` `median(` `min(` `new_bool(` `new_box(` `new_color(` `new_float(` `new_int(` `new_label(` `new_line(` `new_string(` `percentile_linear_interpolation(` `pop(` `push(` `range(` `remove(` `reverse(` `set(` `shift(` `size(` `slice(` `sort(` `stdev(` `sum(` `unshift(` `variance(` | — | `abs(` `covariance(` `every(` `mode(` `percentrank(` `some(` `sort_indices(` `standardize(` |
 | `matrix.*` | — | — | `add_row(` `columns(` `det(` `get(` `inv(` `mult(` `new(` `rows(` `set(` `transpose(` |
-| `map.*` | — | — | `clear(` `contains(` `get(` `keys(` `new(` `put(` `remove(` `size(` `values(` |
+| `map.*` | `clear(` `contains(` `get(` `keys(` `new(` `put(` `remove(` `size(` `values(` | — | — |
 | `request.*` | `security(` | — | `currency_rate(` `dividends(` `earnings(` `economic(` `financial(` `quandl(` `security_lower_tf(` `seed(` `splits(` |
 | `strategy.*` | `cancel(` `cancel_all(` `close(` `close_all(` `closedtrades` `closedtrades.entry_price(` `entry(` `equity` `exit(` `grossloss` `grossprofit` `initial_capital` `losstrades` `max_drawdown` `netprofit` `openprofit` `opentrades` `position_avg_price` `position_size` `wintrades` | — | `opentrades.entry_price(` `order(` `risk.allow_entry_in(` |
 | `line.*` | `all` `copy(` `delete(` `get_price(` `get_x1(` `get_x2(` `get_y1(` `get_y2(` `new(` `set_color(` `set_extend(` `set_style(` `set_width(` `set_xy1(` `set_xy2(` | — | — |
