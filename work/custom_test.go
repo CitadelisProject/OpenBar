@@ -1222,3 +1222,22 @@ func TestDialogBoxesInside(t *testing.T) {
 	fillMinutes(tt, a.intra)
 	inside("the intraday chart", "分时图", min(880, winW-60))
 }
+
+// A script's inputs keep their values over a restart: a color made with
+// color.new, and a number past a billion (#164).
+func TestScriptInputsSurviveRestart(t *testing.T) {
+	a, _ := customApp(t)
+	a.file = filepath.Join(t.TempDir(), "settings.json")
+	key, err := a.saveScript("", "//@version=6\nindicator(\"t\", overlay=true)\nc = input(color.new(#ff5b00, 80), 'c')\nv = input(5e9, 'v')\nplot(close)\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, _ := kindOf(key)
+	a.addIndicator(k)
+	want := slices.Clone(findInd(a, key).Params)
+	a.save()
+	b := testAppFrom(loadSettings(a.file))
+	if got := findInd(b, key).Params; !slices.Equal(got, want) {
+		t.Fatalf("after a restart %v, want %v", got, want)
+	}
+}
