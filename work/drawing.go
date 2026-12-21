@@ -411,57 +411,17 @@ func (a *application) hits(m mapper, d *drawing, x, y float32) bool {
 		ym := (y0 + y1) / 2
 		return near(l, y0, r, y0) || near(l, y1, r, y1) || near(l, y0, l, y1) || near(r, y0, r, y1) ||
 			midOn(d) && near(l, ym, r, ym)
-	case "ellipse":
-		cx, cy := (x0+x1)/2, (y0+y1)/2
-		rx, ry := float32(math.Abs(float64(x1-x0)))/2, float32(math.Abs(float64(y1-y0)))/2
-		if rx < 1 || ry < 1 {
-			return near(x0, y0, x1, y1)
-		}
-		dx, dy := (x-cx)/rx, (y-cy)/ry
-		norm := dx*dx + dy*dy
-		if backOn(d) {
-			return norm <= 1.0
-		}
-		return float32(math.Abs(math.Sqrt(float64(norm))-1))*min(rx, ry) <= hitTolerance
-	case "circle":
-		r := float32(math.Hypot(float64(x1-x0), float64(y1-y0)))
-		dist := float32(math.Hypot(float64(x-x0), float64(y-y0)))
-		if backOn(d) {
-			return dist <= r
-		}
-		return float32(math.Abs(float64(dist-r))) <= hitTolerance
-	case "curve":
-		if len(d.Pts) < 3 {
-			return near(x0, y0, x1, y1)
-		}
-		x2, y2 := m.xy(d.Pts[2])
-		return nearQuad(x, y, x0, y0, x2, y2, x1, y1, hitTolerance)
-	case "double_curve":
-		if len(d.Pts) < 4 {
-			return near(x0, y0, x1, y1)
-		}
-		x2, y2 := m.xy(d.Pts[2])
-		x3, y3 := m.xy(d.Pts[3])
-		return nearCubic(x, y, x0, y0, x2, y2, x3, y3, x1, y1, hitTolerance)
-	case "triangle":
-		if len(d.Pts) < 3 {
-			return near(x0, y0, x1, y1)
-		}
-		x2, y2 := m.xy(d.Pts[2])
-		if backOn(d) && inTriangle(x, y, x0, y0, x1, y1, x2, y2) {
+	case "rotrect", "circle", "ellipse", "triangle", "curve", "double_curve":
+		pts, closed := shapeOutline(m.xy, d)
+		if closed && backOn(d) && inPolygon(x, y, pts) {
 			return true
 		}
-		return near(x0, y0, x1, y1) || near(x1, y1, x2, y2) || near(x2, y2, x0, y0)
-	case "rotrect":
-		if len(d.Pts) < 3 {
-			return near(x0, y0, x1, y1)
+		for i := 1; i < len(pts); i++ {
+			if near(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]) {
+				return true
+			}
 		}
-		x2, y2 := m.xy(d.Pts[2])
-		ox, oy := rotRectOffset(x0, y0, x1, y1, x2, y2)
-		if backOn(d) && (inTriangle(x, y, x0, y0, x1, y1, x1+ox, y1+oy) || inTriangle(x, y, x0, y0, x1+ox, y1+oy, x0+ox, y0+oy)) {
-			return true
-		}
-		return near(x0, y0, x1, y1) || near(x1, y1, x1+ox, y1+oy) || near(x1+ox, y1+oy, x0+ox, y0+oy) || near(x0+ox, y0+oy, x0, y0)
+		return false
 	case "range":
 		return inside(x0, y0, x1, y1)
 	case "vprange":
@@ -842,79 +802,22 @@ func (a *application) drawOne(p *ui.Painter, plot ui.Rect, m mapper, k palette, 
 			strokeLine(p, l, box.Y+box.H/2, r, box.Y+box.H/2, 1, col.Alpha(0.6), lineDashed)
 		}
 		boxText(p, d, box, textColor(d, col))
-	case "ellipse":
-		cx, cy := (x0+x1)/2, (y0+y1)/2
-		rx, ry := float32(math.Abs(float64(x1-x0)))/2, float32(math.Abs(float64(y1-y0)))/2
-		if rx < 0.5 && ry < 0.5 {
-			break
-		}
-		path := ellipsePath(cx, cy, rx, ry)
-		if backOn(d) {
+	case "rotrect", "circle", "ellipse", "triangle", "curve", "double_curve":
+		pts, closed := shapeOutline(at, d)
+		if closed && backOn(d) {
+			var path ui.Path
+			path.MoveTo(pts[0][0], pts[0][1])
+			for _, q := range pts[1:] {
+				path.LineTo(q[0], q[1])
+			}
 			p.FillPath(&path, backColor(d, col))
 		}
-		p.StrokePath(&path, w, col)
-	case "circle":
-		r := float32(math.Hypot(float64(x1-x0), float64(y1-y0)))
-		if r < 0.5 {
-			break
+		on, off := dashOf(style, w)
+		l := liner{p: p, w: w, c: col, on: on, off: off}
+		for _, q := range pts {
+			l.lineTo(q[0], q[1])
 		}
-		path := ellipsePath(x0, y0, r, r)
-		if backOn(d) {
-			p.FillPath(&path, backColor(d, col))
-		}
-		p.StrokePath(&path, w, col)
-	case "curve":
-		if len(d.Pts) < 3 {
-			strokeLine(p, x0, y0, x1, y1, w, col, style)
-			break
-		}
-		x2, y2 := at(d.Pts[2])
-		strokeQuad(p, x0, y0, x2, y2, x1, y1, w, col)
-	case "double_curve":
-		if len(d.Pts) < 4 {
-			strokeLine(p, x0, y0, x1, y1, w, col, style)
-			break
-		}
-		x2, y2 := at(d.Pts[2])
-		x3, y3 := at(d.Pts[3])
-		strokeCubic(p, x0, y0, x2, y2, x3, y3, x1, y1, w, col)
-	case "triangle":
-		if len(d.Pts) < 3 {
-			strokeLine(p, x0, y0, x1, y1, w, col, style)
-			break
-		}
-		x2, y2 := at(d.Pts[2])
-		var path ui.Path
-		path.MoveTo(x0, y0)
-		path.LineTo(x1, y1)
-		path.LineTo(x2, y2)
-		path.Close()
-		if backOn(d) {
-			p.FillPath(&path, backColor(d, col))
-		}
-		strokeLine(p, x0, y0, x1, y1, w, col, style)
-		strokeLine(p, x1, y1, x2, y2, w, col, style)
-		strokeLine(p, x2, y2, x0, y0, w, col, style)
-	case "rotrect":
-		if len(d.Pts) < 3 {
-			strokeLine(p, x0, y0, x1, y1, w, col, style)
-			break
-		}
-		x2, y2 := at(d.Pts[2])
-		ox, oy := rotRectOffset(x0, y0, x1, y1, x2, y2)
-		var path ui.Path
-		path.MoveTo(x0, y0)
-		path.LineTo(x1, y1)
-		path.LineTo(x1+ox, y1+oy)
-		path.LineTo(x0+ox, y0+oy)
-		path.Close()
-		if backOn(d) {
-			p.FillPath(&path, backColor(d, col))
-		}
-		strokeLine(p, x0, y0, x1, y1, w, col, style)
-		strokeLine(p, x1, y1, x1+ox, y1+oy, w, col, style)
-		strokeLine(p, x1+ox, y1+oy, x0+ox, y0+oy, w, col, style)
-		strokeLine(p, x0+ox, y0+oy, x0, y0, w, col, style)
+		l.flush()
 	case "fib":
 		a.drawFib(p, plot, m, d, x0, y0, x1, y1, col, w)
 	case "fib_channel":
@@ -1384,115 +1287,75 @@ func drawCallout(p *ui.Painter, d *drawing, x0, y0, x1, y1 float32, col, bg, ink
 	return box
 }
 
-func ellipsePath(cx, cy, rx, ry float32) ui.Path {
-	const segs = 64
-	var path ui.Path
-	for i := range segs {
-		a := 2 * math.Pi * float64(i) / segs
-		x := cx + rx*float32(math.Cos(a))
-		y := cy + ry*float32(math.Sin(a))
-		if i == 0 {
-			path.MoveTo(x, y)
-		} else {
-			path.LineTo(x, y)
+// shapeOutline is the line a shape drawing runs along, its points placed by
+// xy, and whether it closes on itself: a closed one ends where it starts.
+// Curves and rounds come as short straight steps, so that one path both
+// draws, dashes included, and takes the pointer.
+func shapeOutline(xy func(point) (float32, float32), d *drawing) (pts [][2]float32, closed bool) {
+	x0, y0 := xy(d.Pts[0])
+	x1, y1 := xy(d.Pts[1])
+	round := func(cx, cy, rx, ry float32) {
+		const steps = 64
+		for i := range steps + 1 {
+			a := 2 * math.Pi * float64(i) / steps
+			pts = append(pts, [2]float32{cx + rx*float32(math.Cos(a)), cy + ry*float32(math.Sin(a))})
 		}
 	}
-	path.Close()
-	return path
-}
-
-func inTriangle(px, py, x0, y0, x1, y1, x2, y2 float32) bool {
-	d1 := (px-x1)*(y0-y1) - (x0-x1)*(py-y1)
-	d2 := (px-x2)*(y1-y2) - (x1-x2)*(py-y2)
-	d3 := (px-x0)*(y2-y0) - (x2-x0)*(py-y0)
-	neg := d1 < 0 || d2 < 0 || d3 < 0
-	pos := d1 > 0 || d2 > 0 || d3 > 0
-	return !(neg && pos)
-}
-
-func rotRectOffset(x0, y0, x1, y1, x2, y2 float32) (float32, float32) {
-	dx, dy := x1-x0, y1-y0
-	l := float32(math.Hypot(float64(dx), float64(dy)))
-	if l == 0 {
-		return 0, 0
-	}
-	nx, ny := -dy/l, dx/l
-	dist := (x2-x0)*nx + (y2-y0)*ny
-	return nx * dist, ny * dist
-}
-
-func strokeQuad(p *ui.Painter, x0, y0, cx, cy, x1, y1, w float32, col mygostyle.Color) {
-	const segs = 32
-	var path ui.Path
-	for i := 0; i <= segs; i++ {
-		t := float32(i) / segs
-		u := 1 - t
-		x := u*u*x0 + 2*u*t*cx + t*t*x1
-		y := u*u*y0 + 2*u*t*cy + t*t*y1
-		if i == 0 {
-			path.MoveTo(x, y)
-		} else {
-			path.LineTo(x, y)
+	// bezier runs from the first point to the second, pulled by the rest.
+	bezier := func(ctrl ...[2]float32) {
+		const steps = 40
+		ps := append([][2]float32{{x0, y0}}, append(ctrl, [2]float32{x1, y1})...)
+		for i := range steps + 1 {
+			t := float32(i) / steps
+			q := slices.Clone(ps)
+			for n := len(q) - 1; n > 0; n-- { // de Casteljau
+				for j := range n {
+					q[j] = [2]float32{q[j][0] + (q[j+1][0]-q[j][0])*t, q[j][1] + (q[j+1][1]-q[j][1])*t}
+				}
+			}
+			pts = append(pts, q[0])
 		}
 	}
-	p.StrokePath(&path, w, col)
+	third := func(i int) [2]float32 {
+		x, y := xy(d.Pts[i])
+		return [2]float32{x, y}
+	}
+	switch d.Kind {
+	case "circle": // around the first point, through the second
+		r := float32(math.Hypot(float64(x1-x0), float64(y1-y0)))
+		round(x0, y0, r, r)
+		return pts, true
+	case "ellipse": // in the box the two points span
+		round((x0+x1)/2, (y0+y1)/2, abs32(x1-x0)/2, abs32(y1-y0)/2)
+		return pts, true
+	case "triangle":
+		p2 := third(2)
+		return [][2]float32{{x0, y0}, {x1, y1}, p2, {x0, y0}}, true
+	case "rotrect": // the first two points' edge, moved square to it as far as the third
+		p2 := third(2)
+		var ox, oy float32
+		if l := float32(math.Hypot(float64(x1-x0), float64(y1-y0))); l > 0 {
+			nx, ny := -(y1-y0)/l, (x1-x0)/l
+			dist := (p2[0]-x0)*nx + (p2[1]-y0)*ny
+			ox, oy = nx*dist, ny*dist
+		}
+		return [][2]float32{{x0, y0}, {x1, y1}, {x1 + ox, y1 + oy}, {x0 + ox, y0 + oy}, {x0, y0}}, true
+	case "curve":
+		bezier(third(2))
+	case "double_curve":
+		bezier(third(2), third(3))
+	}
+	return pts, false
 }
 
-func strokeCubic(p *ui.Painter, x0, y0, cx1, cy1, cx2, cy2, x1, y1, w float32, col mygostyle.Color) {
-	const segs = 40
-	var path ui.Path
-	for i := 0; i <= segs; i++ {
-		t := float32(i) / segs
-		u := 1 - t
-		x := u*u*u*x0 + 3*u*u*t*cx1 + 3*u*t*t*cx2 + t*t*t*x1
-		y := u*u*u*y0 + 3*u*u*t*cy1 + 3*u*t*t*cy2 + t*t*t*y1
-		if i == 0 {
-			path.MoveTo(x, y)
-		} else {
-			path.LineTo(x, y)
+// inPolygon reports whether x, y is inside the closed line pts (even-odd).
+func inPolygon(x, y float32, pts [][2]float32) bool {
+	in := false
+	for i := 1; i < len(pts); i++ {
+		a, b := pts[i-1], pts[i]
+		if (a[1] > y) != (b[1] > y) && x < a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1]) {
+			in = !in
 		}
 	}
-	p.StrokePath(&path, w, col)
-}
-
-func segDist(px, py, x0, y0, x1, y1 float32) float32 {
-	dx, dy := x1-x0, y1-y0
-	l2 := dx*dx + dy*dy
-	if l2 == 0 {
-		return float32(math.Hypot(float64(px-x0), float64(py-y0)))
-	}
-	t := min(max(((px-x0)*dx+(py-y0)*dy)/l2, 0), 1)
-	return float32(math.Hypot(float64(px-(x0+t*dx)), float64(py-(y0+t*dy))))
-}
-
-func nearQuad(px, py, x0, y0, cx, cy, x1, y1, tol float32) bool {
-	const segs = 24
-	lx, ly := x0, y0
-	for i := 1; i <= segs; i++ {
-		t := float32(i) / segs
-		u := 1 - t
-		x := u*u*x0 + 2*u*t*cx + t*t*x1
-		y := u*u*y0 + 2*u*t*cy + t*t*y1
-		if segDist(px, py, lx, ly, x, y) <= tol {
-			return true
-		}
-		lx, ly = x, y
-	}
-	return false
-}
-
-func nearCubic(px, py, x0, y0, cx1, cy1, cx2, cy2, x1, y1, tol float32) bool {
-	const segs = 32
-	lx, ly := x0, y0
-	for i := 1; i <= segs; i++ {
-		t := float32(i) / segs
-		u := 1 - t
-		x := u*u*u*x0 + 3*u*u*t*cx1 + 3*u*t*t*cx2 + t*t*t*x1
-		y := u*u*u*y0 + 3*u*u*t*cy1 + 3*u*t*t*cy2 + t*t*t*y1
-		if segDist(px, py, lx, ly, x, y) <= tol {
-			return true
-		}
-		lx, ly = x, y
-	}
-	return false
+	return in
 }
