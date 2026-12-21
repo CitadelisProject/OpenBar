@@ -152,7 +152,7 @@ func TestReplayPaperTradingUI(t *testing.T) {
 		}
 	}
 	// Verify native Equity Curve painted colored curve/fill pixels inside the modal canvas.
-	st := a.replay.sim.stats(a.bars[len(a.bars)-1].C)
+	st := a.replay.sim.stats("", a.bars[len(a.bars)-1].C)
 	curveCol := k.up
 	if st.NetPnL < 0 {
 		curveCol = k.down
