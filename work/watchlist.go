@@ -639,8 +639,8 @@ func (a *application) watchlistRows(t *ui.Theme, k palette, cols int, nums []sho
 	}
 	unwatch := func(e ui.Element) {
 		e.TabStop(false)
-		for _, key := range []ui.Key{ui.KeyDelete, ui.KeyBackspace} {
-			e.OnShortcut(0, key, func() {
+		for _, k := range keyUnwatch.keys {
+			e.OnShortcut(k.Mods, k.Key, func() {
 				if a.watched(a.symbol) {
 					a.unwatch(a.symbol)
 				}
@@ -813,7 +813,7 @@ func (a *application) watchBar(t *ui.Theme, k palette) {
 				ui.Icon(icon).Style(mygostyle.Width(15), mygostyle.Height(15), mygostyle.TextColor(t.TextMuted), mygostyle.GroupHover(mygostyle.TextColor(t.Text)))
 			})
 		}
-		barButton("watch-search", lang.T("打开品种搜索"), lang.T("搜索品种")+"  "+cmdKey+"K", searchIcon).OnClick(func() {
+		barButton("watch-search", lang.T("打开品种搜索"), a.tip(lang.T("搜索品种"), cmdSearch), searchIcon).OnClick(func() {
 			a.openSymSearch("")
 		})
 		barButton("watch-columns", lang.T("自选列表的列"), lang.T("选择显示的列"), columnsIcon).Menu(a.watchColsMenu)

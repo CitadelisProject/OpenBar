@@ -378,7 +378,7 @@ func TestChartMenuLeavesToolsToTheTopBar(t *testing.T) {
 	tt.CloseMenu()
 
 	click(t, tt, "工具")
-	for _, want := range []string{"盘口深度", "技术扫描器", "策略回测", "交易笔记", "Alt+D", "Alt+S", "Alt+B", "Alt+N"} {
+	for _, want := range []string{"盘口深度", "技术扫描器", "策略回测", "交易笔记", a.keyOf(cmdOrderBook).String(), a.keyOf(cmdScreener).String(), a.keyOf(cmdStrategy).String(), a.keyOf(cmdNotes).String()} {
 		if !tt.HasText(want) {
 			t.Errorf("Tools popover missing %q: %v", want, tt.Texts())
 		}

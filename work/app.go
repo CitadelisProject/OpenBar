@@ -264,6 +264,7 @@ type application struct {
 	beforeAPIPort    int
 	apiPortInput     string
 	klineCacheInput  string
+	keysBefore       keyBinds
 	settingsRevision int
 
 	// The settings dialog's 下单确认 switches are inverted from the stored
