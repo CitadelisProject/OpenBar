@@ -204,10 +204,8 @@ func (a *application) settingsDialog(t *ui.Theme, k palette) {
 					pg := settingsPages[i]
 					ui.ScrollView().Key("settings-"+pg.label).Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 						ui.Column().Style(s.Width(s.Fill), s.Padding(0, 28, 24, 16)).Children(func() {
-							k := paletteFor(t.Dark)
 							st := a.set.Chart
-							k.up, k.down = st.Up.or(k.up), st.Down.or(k.down)
-							pg.build(a, t, k.withInk(&st, st.Background.or(k.bg)))
+							pg.build(a, t, chartPalette(t.Dark, &st))
 						})
 					})
 				})
@@ -421,9 +419,9 @@ func (a *application) candlesPage(t *ui.Theme, k palette) {
 				auto := *st
 				auto.Ink = ""
 				colors := def
-				colors.up, colors.down = barColors()
+				colors.bodyUp, colors.bodyDown = barColors()
 				colors = colors.withInk(&auto, st.Background.or(colors.bg))
-				return colors.upInk, colors.downInk
+				return colors.up, colors.down
 			})
 		})
 	})
@@ -491,6 +489,7 @@ func (a *application) chartPage(t *ui.Theme, k palette) {
 			ui.Checkbox(inputsValue, lang.T("指标输入")).OnChange(func() { st.IndInputs = inputsValue.Peek() }).Key("check-指标输入")
 		})
 	}
+	a.checkRow(&st.IndLegendValues, "指标数值", nil)
 
 	section(t, "边距")
 	margin := func(name string, v *float64, hi float64, unit string) {

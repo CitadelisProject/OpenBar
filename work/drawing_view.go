@@ -52,6 +52,7 @@ func (a *application) toolGroups() []toolGroup {
 		{"line", "更多线条工具", "趋势线、射线、水平线和垂直线", []string{"trend", "ray", "hline", "hray", "vline"}, &a.set.LineTool, &a.lineMenu},
 		{"proj", "更多预测和测量工具", "盈亏比、价格区间、锚定 VWAP 和固定范围成交量分布", []string{"long", "short", "range", "avwap", "vprange"}, &a.set.ProjTool, &a.projMenu},
 		{"brush", "更多画笔工具", "画笔和路径", []string{"brush", "path"}, &a.set.BrushTool, &a.brushMenu},
+		{"shape", "更多形状工具", "矩形、旋转矩形、圆形、椭圆、三角形、曲线和双曲线", []string{"rect", "rotrect", "circle", "ellipse", "triangle", "curve", "double_curve"}, &a.set.ShapeTool, &a.shapeMenu},
 		{"fib", "更多斐波那契工具", "斐波那契回撤、通道和江恩箱", []string{"fib", "fib_channel", "gann_box"}, &a.set.FibTool, &a.fibMenu},
 		{"text", "更多文字工具", "文字、标注和箭头", []string{"text", "callout", "arrow_up", "arrow_down"}, &a.set.TextTool, &a.textMenu},
 	}
@@ -539,14 +540,14 @@ func (a *application) toolsToggle(t *ui.Theme, k palette) ui.Element {
 func (a *application) toolsColumn(t *ui.Theme, k palette) {
 	type railState struct {
 		tool, favorites                                   string
-		last                                              [5]string
+		last                                              [6]string
 		creating, magnet, stay, hidden, locked, fav, tree bool
 		strong, snapInd                                   bool
 	}
 	state := modelValue(a, func() railState {
 		return railState{
 			tool: a.tool, favorites: strings.Join(a.set.FavTools, "|"),
-			last:     [5]string{a.set.LineTool, a.set.ProjTool, a.set.BrushTool, a.set.FibTool, a.set.TextTool},
+			last:     [6]string{a.set.LineTool, a.set.ProjTool, a.set.BrushTool, a.set.FibTool, a.set.TextTool, a.set.ShapeTool},
 			creating: a.activeCell().creating != nil, magnet: a.set.Magnet, stay: a.set.StayDrawing,
 			hidden: a.set.HideDrawings, locked: a.set.LockDrawings, fav: a.set.FavBar, tree: a.treeOpen,
 			strong: a.set.StrongMagnet, snapInd: a.set.SnapIndicators,
@@ -884,7 +885,7 @@ func (a *application) drawingBarItems(t *ui.Theme, k palette, d *drawing, tool d
 			a.drawingColorControl(t, k, "画线颜色", drawColor(d, k), func(h hexColor) {
 				a.remember("color:" + id)
 				d.Color = h
-				a.save()
+				a.saveDrawingStyle(d)
 			}, true, nil).Tooltip(lang.T("颜色"))
 		}
 		switch d.Kind {
@@ -903,7 +904,7 @@ func (a *application) drawingBarItems(t *ui.Theme, k palette, d *drawing, tool d
 			a.dropdown(tip, sizes, strconv.Itoa(size), func(v string) {
 				a.remember("")
 				d.Size, _ = strconv.ParseFloat(v, 64)
-				a.save()
+				a.saveDrawingStyle(d)
 			}).Style(s.Width(76), s.MinWidth(76)).Tooltip(lang.T(tip)) // Select keeps 140 at least otherwise
 		case "range":
 		case "long", "short":
@@ -930,7 +931,7 @@ func (a *application) drawingBarItems(t *ui.Theme, k palette, d *drawing, tool d
 					if !a.drawingLocked(d) {
 						a.remember(f.key + ":" + id)
 						f.set(pValue.Peek())
-						a.save()
+						a.saveDrawingStyle(d)
 					}
 				}).Key("position-"+f.key).Style(s.Width(150), s.NoShrink(true)).ReadOnly(a.drawingLocked(d)).Label(lang.T(f.name)).Tooltip(lang.T(f.tip))
 			}
@@ -939,7 +940,7 @@ func (a *application) drawingBarItems(t *ui.Theme, k palette, d *drawing, tool d
 			a.dropdown("画线线型", lineStyles, strconv.Itoa(d.Style), func(v string) {
 				a.remember("")
 				d.Style, _ = strconv.Atoi(v)
-				a.save()
+				a.saveDrawingStyle(d)
 			}).Style(s.Width(84), s.MinWidth(84)).Tooltip(lang.T("线型"))
 			if d.Kind == "path" {
 				for _, end := range []struct {
@@ -950,7 +951,7 @@ func (a *application) drawingBarItems(t *ui.Theme, k palette, d *drawing, tool d
 					a.drawingEndpoint(t, k, "drawing-"+end.name, end.name, end.value, end.def, end.start, func(on bool) {
 						a.remember("")
 						*end.value = triOf(on)
-						a.save()
+						a.saveDrawingStyle(d)
 					})
 				}
 			}
@@ -971,7 +972,7 @@ func (a *application) drawingBarItems(t *ui.Theme, k palette, d *drawing, tool d
 			a.dropdown("画线标准差", avwapBands, cur, func(v string) {
 				a.remember("")
 				d.BandMult, _ = strconv.ParseFloat(v, 64)
-				a.save()
+				a.saveDrawingStyle(d)
 			}).Style(s.Width(80), s.MinWidth(80)).Tooltip(lang.T("标准差倍数"))
 		}
 		barButton(t, k, "drawing-settings", "画线设置", "设置（双击画线也能打开）", gearIcon, false).OnClick(func() {
@@ -1006,7 +1007,7 @@ func (a *application) drawingWidth(t *ui.Theme, k palette, d *drawing) {
 			if w := width.Peek(); w != d.Width {
 				a.remember("")
 				d.Width = w
-				a.save()
+				a.saveDrawingStyle(d)
 			}
 		}).Children(func() {
 		ui.Box().Style(s.Width(20), s.Height(func() float32 { return float32(width.Get()) }), s.Radius(2), s.Background(t.Text))
