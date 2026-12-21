@@ -75,3 +75,52 @@ func TestMaps(t *testing.T) {
 func TestMapsRunAgain(t *testing.T) {
 	checkIncremental(t, "maps", mapScript)
 }
+
+const matrixScript = `//@version=6
+indicator("x")
+var matrix<float> hist = matrix.new<float>(0, 2)
+hist.add_row(hist.rows(), array.from(close, volume))
+m = matrix.new<float>(2, 2, 0)
+m.set(0, 0, 1), m.set(0, 1, 2), m.set(1, 0, 3), m.set(1, 1, 4)
+inv = m.inv()
+sq = matrix.mult(m, m)
+t = m.transpose()
+s = matrix.sum(m, 10)
+m.add_col(2, array.from(5, 6))
+gone = m.remove_row(0)
+names = matrix.new<string>(1, 2, "a")
+names.set(0, 1, "b")
+plot(m.rows(), "rows after")
+plot(matrix.det(t), "det")
+plot(inv.get(1, 0), "inv")
+plot(sq.get(1, 1), "mult")
+plot(t.get(0, 1), "transpose")
+plot(s.avg(), "sum")
+plot(m.columns() * 10 + gone.sum(), "shape")
+plot(hist.rows(), "rows")
+plot(hist.col(0).sum(), "col")
+plot(names.get(0, 1) == "b" ? str.length(names.row(0).join("")) : -1, "text")
+`
+
+// Matrices are made, set, shaped, combined and worked out as Pine's: a
+// var matrix keeps its rows from bar to bar.
+func TestMatrices(t *testing.T) {
+	_, m := run(t, matrixScript, closes(1, 2, 3))
+	if m.Err != nil {
+		t.Fatal(m.Err)
+	}
+	checkPlot(t, m, 0, 1, 1, 1)
+	checkPlot(t, m, 1, -2, -2, -2)
+	checkPlot(t, m, 2, 1.5, 1.5, 1.5)
+	checkPlot(t, m, 3, 22, 22, 22)
+	checkPlot(t, m, 4, 3, 3, 3)
+	checkPlot(t, m, 5, 12.5, 12.5, 12.5)
+	checkPlot(t, m, 6, 38, 38, 38)
+	checkPlot(t, m, 7, 1, 2, 3)
+	checkPlot(t, m, 8, 1, 3, 6)
+	checkPlot(t, m, 9, 2, 2, 2)
+}
+
+func TestMatricesRunAgain(t *testing.T) {
+	checkIncremental(t, "matrices", matrixScript)
+}
