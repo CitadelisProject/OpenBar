@@ -518,7 +518,7 @@ func TestWatchlistLook(t *testing.T) {
 			t.Errorf("dark %v: the columns' menu at %+v, the bar's list at %+v", dark, cols, bar)
 		}
 		// No search box over the list: a 🔍 beside the columns' menu.
-		if s, ok := tt.Find("打开品种搜索"); !ok || s.Y != cols.Y || s.X+s.W > cols.X || tt.HasText(cmdKey+"K") {
+		if s, ok := tt.Find("打开品种搜索"); !ok || s.Y != cols.Y || s.X+s.W > cols.X || tt.HasText(a.keyOf(cmdSearch).String()) {
 			t.Errorf("dark %v: the 🔍 at %+v, the columns' menu at %+v", dark, s, cols)
 		}
 		shot(t, tt, "watchlist-look-"+map[bool]string{false: "light", true: "dark"}[dark])
