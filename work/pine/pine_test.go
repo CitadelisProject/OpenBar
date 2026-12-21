@@ -129,6 +129,29 @@ plot(tr)
 	checkPlot(t, m, 2, na, 2, 2, 3)
 }
 
+// options given in their place, not named, as input.string("A", "Mode",
+// ["A", "B"], group = G) and input.int(10, "Len", 1, 50, 1, [10, 20]).
+func TestPositionalOptions(t *testing.T) {
+	s, _ := run(t, `//@version=6
+indicator("x")
+G = "1 · Entry"
+mode = input.string("Auto", "Entry", ["Pick", "Auto"], group = G,
+     tooltip = "how")
+dir = input.string("Long", "Direction", ["Long", "Short"], group = G)
+len = input.int(20, "Length", 1, 50, 1, [10, 20])
+plot(mode == "Auto" and dir == "Long" ? len : 0)
+`, closes(1, 2, 3))
+	if in := s.Inputs[0]; strings.Join(in.Options, "|") != "Pick|Auto" || in.Def != 1 || in.Group != "1 · Entry" || in.Tooltip != "how" {
+		t.Fatalf("mode %+v", in)
+	}
+	if in := s.Inputs[1]; strings.Join(in.Options, "|") != "Long|Short" || in.Def != 0 {
+		t.Fatalf("dir %+v", in)
+	}
+	if in := s.Inputs[2]; len(in.NumOptions) != 2 || in.NumOptions[0] != 10 || in.NumOptions[1] != 20 || in.Def != 20 {
+		t.Fatalf("len %+v", in)
+	}
+}
+
 // The language: var, history, functions with their own state, if, switch,
 // for, while, tuples, strings, statements on one line.
 func TestLanguage(t *testing.T) {
