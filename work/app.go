@@ -91,6 +91,7 @@ type application struct {
 	ivq         ivQuick                  // the box a digit typed opens, to switch the bar size
 	ivNew       ivNew                    // the bar size being made at the foot of the menu of them
 	naming      naming                   // a list's or a section's name being typed
+	openTickers func() ([]byte, error)   // a file of markets to add to the watchlist, nil for none
 	reveal      string                   // the market the watchlist scrolls to, stepped to by the keys
 	// The symbol search over the charts: open, shown last frame, and whether
 	// it is adding a comparison overlay instead of switching the main symbol.
