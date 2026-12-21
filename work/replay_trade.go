@@ -282,7 +282,13 @@ func (a *application) buildPaperReportDialog(t *ui.Theme, k palette) {
 		panel.Style(mygostyle.Width(680), mygostyle.Height(func() float32 { return min(640, size.Get().Height-48) })).Style(mygostyle.Radius(10), mygostyle.Background(k.bg), mygostyle.BorderWidth(1), mygostyle.BorderColor(k.line), mygostyle.Shadow(mygostyle.BoxShadow{Y: 12, Blur: 40, Color: mygostyle.RGBA(0, 0, 0, 0.35)})).Label(lang.T(title))
 		ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill)).Children(func() {
 			dialogHeader(t, k, title, "关闭交易统计", func() { sim.ReportOpen = false; a.publishUI() })
-			ui.ScrollView().Key("replay-report-body").Style(mygostyle.Grow(1), mygostyle.Width(mygostyle.Fill), mygostyle.MinHeight(0)).Children(func() {
+			reportSymbol := a.symbol
+			if live && sim.Symbol != "" {
+				reportSymbol = sim.Symbol
+			}
+			// Trades are only added or all reset, so their count tells them apart.
+			trades := modelValue(a, func() int { return len(sim.Trades) })
+			tradeReport(func() []paperTrade { trades.Get(); return sim.Trades }, func(tr paperTrade) int { return tr.ID }, func() {
 				tradeRegion(a, func() replayPillState {
 					price := a.paperMark()
 					if !live && len(a.bars) > 0 {
@@ -296,10 +302,6 @@ func (a *application) buildPaperReportDialog(t *ui.Theme, k palette) {
 					}
 					if live {
 						price = a.paperMark()
-					}
-					reportSymbol := a.symbol
-					if live && sim.Symbol != "" {
-						reportSymbol = sim.Symbol
 					}
 					st := sim.stats(price)
 
@@ -381,47 +383,41 @@ func (a *application) buildPaperReportDialog(t *ui.Theme, k palette) {
 							ui.Text(lang.T("收益率")).Style(mygostyle.FontSize(11.5), mygostyle.TextColor(t.TextMuted), mygostyle.Width(84), mygostyle.NoShrink(true), mygostyle.TextAlign(mygostyle.End), mygostyle.SingleLine(true))
 							ui.Text(lang.T("净盈亏")).Style(mygostyle.FontSize(11.5), mygostyle.TextColor(t.TextMuted), mygostyle.Width(104), mygostyle.NoShrink(true), mygostyle.TextAlign(mygostyle.End), mygostyle.SingleLine(true))
 						})
-						ui.Column().Style(mygostyle.Width(mygostyle.Fill)).Children(func() {
-							if len(sim.Trades) == 0 {
-								ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Padding(28, 24), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
-									ui.Text(lang.T(empty)).Style(mygostyle.FontSize(12.5), mygostyle.TextColor(t.TextMuted), mygostyle.TextAlign(mygostyle.Center))
-								})
-								return
-							}
-							ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Padding(2, 0, 10, 0)).Children(func() {
-								for _, tr := range sim.Trades {
-									sideText, sideTint, sideInk := lang.T("多"), k.up, k.upInk
-									if tr.Side < 0 {
-										sideText, sideTint, sideInk = lang.T("空"), k.down, k.downInk
-									}
-									pnlCol := k.move(tr.PnL)
-									sym, name := tr.market(live, a.symbol), "—"
-									if sym != "" {
-										base, _ := a.names(sym)
-										name = base + a.after(sym)
-									} else {
-										sym = reportSymbol
-									}
-									ui.Row().Key(fmt.Sprintf("replay-trade-%d", tr.ID)).Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(32), mygostyle.NoShrink(true), mygostyle.Padding(0, 24), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center), mygostyle.BorderColor(k.line.Alpha(0.5)), mygostyle.BorderWidth(0, 0, 1, 0)).Children(func() {
-										ui.Text(strconv.Itoa(tr.ID)).Style(mygostyle.FontSize(12), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(t.TextMuted), mygostyle.Width(32), mygostyle.NoShrink(true), mygostyle.SingleLine(true))
-										ui.Text(name).Style(mygostyle.FontSize(12), mygostyle.TextColor(t.Text), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.SingleLine(true))
-										ui.Row().Style(mygostyle.Width(96), mygostyle.NoShrink(true), mygostyle.Gap(4), mygostyle.Align(mygostyle.Center)).Children(func() {
-											ui.Box().Style(mygostyle.Padding(2, 7), mygostyle.Radius(4), mygostyle.Background(sideTint.Alpha(0.16))).Children(func() {
-												ui.Text(sideText).Style(mygostyle.FontSize(11.5), mygostyle.FontWeight(600), mygostyle.TextColor(sideInk), mygostyle.SingleLine(true))
-											})
-											if why := exitText(tr.Why); why != "" {
-												ui.Text(why).Style(mygostyle.FontSize(11), mygostyle.TextColor(t.TextMuted), mygostyle.SingleLine(true))
-											}
-										})
-										ui.Text(a.commaPrice(sym, tr.Entry)).Style(mygostyle.FontSize(12), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(t.Text), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.SingleLine(true))
-										ui.Text(a.commaPrice(sym, tr.Exit)).Style(mygostyle.FontSize(12), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(t.Text), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.SingleLine(true))
-										ui.Text(pctText(tr.ReturnPct, 2)).Style(mygostyle.FontSize(12), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(pnlCol), mygostyle.Width(84), mygostyle.NoShrink(true), mygostyle.TextAlign(mygostyle.End), mygostyle.SingleLine(true))
-										ui.Text(formatSignedUSD(tr.PnL)).Style(mygostyle.FontSize(12), mygostyle.FontWeight(600), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(pnlCol), mygostyle.Width(104), mygostyle.NoShrink(true), mygostyle.TextAlign(mygostyle.End), mygostyle.SingleLine(true))
-									})
-								}
+						if len(sim.Trades) == 0 {
+							ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Padding(28, 24), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
+								ui.Text(lang.T(empty)).Style(mygostyle.FontSize(12.5), mygostyle.TextColor(t.TextMuted), mygostyle.TextAlign(mygostyle.Center))
 							})
-						})
+						}
 					})
+				})
+			}, func(tr paperTrade) {
+				sideText, sideTint, sideInk := lang.T("多"), k.up, k.upInk
+				if tr.Side < 0 {
+					sideText, sideTint, sideInk = lang.T("空"), k.down, k.downInk
+				}
+				pnlCol := k.move(tr.PnL)
+				sym, name := tr.market(live, a.symbol), "—"
+				if sym != "" {
+					base, _ := a.names(sym)
+					name = base + a.after(sym)
+				} else {
+					sym = reportSymbol
+				}
+				ui.Row().Key(fmt.Sprintf("replay-trade-%d", tr.ID)).Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(32), mygostyle.NoShrink(true), mygostyle.Padding(0, 24), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center), mygostyle.BorderColor(k.line.Alpha(0.5)), mygostyle.BorderWidth(0, 0, 1, 0)).Children(func() {
+					ui.Text(strconv.Itoa(tr.ID)).Style(mygostyle.FontSize(12), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(t.TextMuted), mygostyle.Width(32), mygostyle.NoShrink(true), mygostyle.SingleLine(true))
+					ui.Text(name).Style(mygostyle.FontSize(12), mygostyle.TextColor(t.Text), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.SingleLine(true))
+					ui.Row().Style(mygostyle.Width(96), mygostyle.NoShrink(true), mygostyle.Gap(4), mygostyle.Align(mygostyle.Center)).Children(func() {
+						ui.Box().Style(mygostyle.Padding(2, 7), mygostyle.Radius(4), mygostyle.Background(sideTint.Alpha(0.16))).Children(func() {
+							ui.Text(sideText).Style(mygostyle.FontSize(11.5), mygostyle.FontWeight(600), mygostyle.TextColor(sideInk), mygostyle.SingleLine(true))
+						})
+						if why := exitText(tr.Why); why != "" {
+							ui.Text(why).Style(mygostyle.FontSize(11), mygostyle.TextColor(t.TextMuted), mygostyle.SingleLine(true))
+						}
+					})
+					ui.Text(a.commaPrice(sym, tr.Entry)).Style(mygostyle.FontSize(12), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(t.Text), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.SingleLine(true))
+					ui.Text(a.commaPrice(sym, tr.Exit)).Style(mygostyle.FontSize(12), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(t.Text), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.SingleLine(true))
+					ui.Text(pctText(tr.ReturnPct, 2)).Style(mygostyle.FontSize(12), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(pnlCol), mygostyle.Width(84), mygostyle.NoShrink(true), mygostyle.TextAlign(mygostyle.End), mygostyle.SingleLine(true))
+					ui.Text(formatSignedUSD(tr.PnL)).Style(mygostyle.FontSize(12), mygostyle.FontWeight(600), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(pnlCol), mygostyle.Width(104), mygostyle.NoShrink(true), mygostyle.TextAlign(mygostyle.End), mygostyle.SingleLine(true))
 				})
 			})
 
