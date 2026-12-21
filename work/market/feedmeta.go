@@ -16,8 +16,8 @@ var TwelveMeta = FeedMeta{Source: "Twelve Data"}
 // FeedMetaOf is where id's prices come from by default, the free sources:
 // Yahoo, late by the market's Delay (the CME's 10 minutes; Cboe's, the
 // LSE's, B3's and Europe's 15; Seoul's and Tokyo's 20; the Nikkei 225's and
-// the dollar index's 30), the Moscow Exchange's shares from ISS 15, and the
-// others as they trade.
+// the dollar index's 30), the PSX's Data Portal 5, the Moscow Exchange's
+// shares from ISS 15, and the others as they trade.
 func FeedMetaOf(id string) FeedMeta {
 	switch {
 	case IsYahoo(id):
@@ -34,7 +34,8 @@ func FeedMetaOf(id string) FeedMeta {
 	case IsExness(id):
 		return FeedMeta{Source: "Exness"}
 	case IsPSX(id):
-		return FeedMeta{Source: "PSX Data Portal"}
+		in, _ := InstrumentOf(id)
+		return FeedMeta{Source: "PSX Data Portal", Delay: in.Delay}
 	case IsMOEX(id):
 		in, _ := InstrumentOf(id)
 		return FeedMeta{Source: "MOEX ISS", Delay: in.Delay}

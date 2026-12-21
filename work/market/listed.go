@@ -16,8 +16,8 @@ import (
 // Dow from Yahoo as they trade, the FTSE 100, Brazil's B3 shares and its
 // Ibovespa 15 minutes late, the US dollar index 30; Europe's exchanges'
 // shares and UCITS ETFs 15 (europe.go); Pakistan's from the PSX's Data
-// Portal (psx.go), Russia's from the Moscow Exchange's ISS, its shares 15
-// minutes late and its indices as they move (moex.go).
+// Portal 5 minutes late (psx.go), Russia's from the Moscow Exchange's ISS,
+// its shares 15 minutes late and its indices as they move (moex.go).
 //
 // OpenBar names them by exchange, as TradingView does: SSE:600795 (国电电力),
 // SSE:000001 (上证指数), SZSE:000001 (平安银行), HKEX:00700, HKEX:HSI,

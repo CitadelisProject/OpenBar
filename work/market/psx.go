@@ -20,7 +20,9 @@ import (
 // PSX reads the Pakistan Stock Exchange's own Data Portal, dps.psx.com.pk
 // (#159): no key, its shares' and indices' days back ten years in one page
 // (/historical) and the trades of the last session (/timeseries/int), so
-// minutes and hours reach back that one session only. Since 2026-09-24 its
+// minutes and hours reach back that one session only. The trades come in
+// batches every five or six minutes (measured 2026-12-21: 09:34:40, then
+// 09:40:28), so OpenBar has them 5 minutes late. Since 2026-09-24 its
 // data answers 403 unless asked with the X-Req-Id its pages carry
 // (window.__ps._k), which changes every few minutes.
 //
@@ -32,7 +34,7 @@ import (
 type PSX struct {
 	HTTP  *http.Client
 	Base  string        // the portal, "" for PSX's; for the tests
-	Every time.Duration // how often Stream and Watch ask while PSX trades; 0, 15 seconds
+	Every time.Duration // how often Stream and Watch ask while PSX trades; 0, 30 seconds
 }
 
 var _ Feed = PSX{}
@@ -46,7 +48,7 @@ func (p PSX) base() string { return cmp.Or(p.Base, psxBase) }
 // psxStock is a share or a fund of the PSX. Its prices step by a paisa.
 func psxStock(code string) Instrument {
 	return Instrument{ID: "PSX:" + code, Code: code, Ticker: code, Tick: 0.01, Loc: karachi, Opens: hm(9, 15),
-		Currency: "PKR", Venue: "巴基斯坦证券交易所"}
+		Delay: 5 * time.Minute, Currency: "PKR", Venue: "巴基斯坦证券交易所"}
 }
 
 func psxIndex(code, name, alias string) Instrument {
@@ -330,17 +332,17 @@ func upTo(bars []Bar, t int64) int {
 }
 
 func (p PSX) pace(now time.Time) time.Duration {
-	every := cmp.Or(p.Every, 15*time.Second)
+	every := cmp.Or(p.Every, 30*time.Second)
 	if psxTrading(now) {
 		return every
 	}
-	return 8 * every
+	return 4 * every
 }
 
-// Stream asks for the last session's trades every few seconds while the
+// Stream asks for the last session's trades every half minute while the
 // PSX trades, every two minutes otherwise, and passes on the two newest
-// bars of them: the day's own too, which /historical has only once it
-// closes. Weeks and months are its days grouped.
+// bars of them: the day's own too, sparing /historical's ten years a
+// request. Weeks and months are its days grouped.
 func (p PSX) Stream(ctx context.Context, symbol, interval string, fn func(bar Bar, closed bool, at int64)) error {
 	in, err := p.market(symbol)
 	if err != nil {

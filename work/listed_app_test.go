@@ -397,8 +397,8 @@ func TestPakistanAndRussia(t *testing.T) {
 		}
 	}
 	for _, c := range []struct{ sym, section, venue, unit, after string }{
-		{"PSX:HBL", "pk", "巴基斯坦证券交易所 · PKR", "股", " Habib Bank Limited"},
-		{"PSX:KSE100", "pk", "巴基斯坦证券交易所 · PKR", "", " 巴基斯坦 KSE-100 指数"},
+		{"PSX:HBL", "pk", "巴基斯坦证券交易所 · PKR · 晚 5 分钟", "股", " Habib Bank Limited"},
+		{"PSX:KSE100", "pk", "巴基斯坦证券交易所 · PKR · 晚 5 分钟", "", " 巴基斯坦 KSE-100 指数"},
 		{"MOEX:SBER", "ru", "莫斯科交易所 · RUB · 晚 15 分钟", "股", " Sberbank"},
 		{"MOEX:IMOEX", "ru", "莫斯科交易所 · RUB", "", " 俄罗斯 MOEX 指数"},
 	} {
