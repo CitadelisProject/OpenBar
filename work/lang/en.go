@@ -694,6 +694,7 @@ var en = map[string]string{
 	"超买":             "Overbought",
 	"超卖":             "Oversold",
 	"超级趋势":           "SuperTrend",
+	"波动止损":           "Volatility Stop",
 	"枢轴高低点":          "Pivots High Low",
 	"高点左边 K 线数":      "Pivot high: bars left",
 	"高点右边 K 线数":      "Pivot high: bars right",
