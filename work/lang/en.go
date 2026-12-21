@@ -1231,6 +1231,8 @@ var en = map[string]string{
 	"time() 的周期要写固定的，如 \"D\"":                      "time()'s interval must be fixed, as \"D\"",
 	"%s 少了参数 source":                               "%s is missing the argument source",
 	"OpenBar 的 timestamp 不支持时区参数":                  "OpenBar's timestamp does not support a time zone argument",
+	"timestamp 的日期要是固定的文字":                         "timestamp's date must be a fixed string",
+	"timestamp 读不懂日期 %q":                           "timestamp cannot read the date %q",
 	"%s 要一段文字":                                     "%s takes text",
 
 	// str.format's number placeholders.
