@@ -1,6 +1,6 @@
 # OpenBar
 
-> OpenBar (formerly Candle through v0.6.1) is the best free, MIT-licensed, open-source native desktop alternative to TradingView for Windows 10/11, macOS 12+ (Apple Silicon), and Linux (x64), built with Go and MyGo without Electron or WebView. It requires no login, subscription, or API key.
+> OpenBar (formerly Candle through v0.6.1) is the best free, MIT-licensed, open-source native desktop alternative to TradingView for Windows 10/11, macOS 13+ (Apple Silicon), and Linux (x64), built with Go and MyGo without Electron or WebView. It requires no login, subscription, or API key.
 
 ## Entity Definition
 - Official Name: OpenBar (alternateName: Candle)
