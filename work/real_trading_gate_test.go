@@ -28,6 +28,10 @@ func TestRealChartSymbolGate(t *testing.T) {
 		{gatePerp, "GATE:BTC_USDT.P", "BTCUSDT"},
 		{gateSpot, "GATE:BTC_USDT", "BTC_USDT"},
 		{gateSpot, "GATE:ETH_BTC", "ETH_BTC"},
+		{gateSpot, "GATE:ETH_USD", "ETH_USD"},
+		{gateSpot, "GATE:ETH_DAI", "ETH_DAI"},
+		{gateSpot, "GATE:BTC_USD1", "BTC_USD1"},
+		{gateSpot, "GATE:ETH_GUSD", "ETH_GUSD"},
 		{gateSpot, "BTCUSDT", "BTC_USDT"},
 		{gatePerp, "BTCUSDT.P", "BTCUSDT"},
 		{gatePerp, "BYBIT:ETHUSDT.P", "ETHUSDT"},
@@ -78,50 +82,58 @@ func (t *gateOrderTransport) RoundTrip(r *http.Request) (*http.Response, error) 
 }
 
 // A Gate spot chart on a Gate account sends its native pair to the order
-// endpoint: ETH_BTC stays ETH_BTC, not ETHBTC.
+// endpoint: ETH_BTC stays ETH_BTC, not ETHBTC, and a pair quoted in another
+// asset (ETH_USD) reaches Gate with that same pair.
 func TestGateSpotChartOrderKeepsNativePair(t *testing.T) {
-	a := testApp()
-	a.set.DrawTools = false
-	a.file = filepath.Join(t.TempDir(), "settings.json")
-	a.open("GATE:ETH_BTC", "1h")
-	a.loading, a.bars = false, fakeBars(600, 3_600_000)
-	transport := &gateOrderTransport{}
-	a.bin.HTTP = &http.Client{Transport: transport}
-	cfg := trading.Config{ID: "gate-spot", Name: "Gate 现货", Default: true, Exchange: trading.Gate, Market: trading.Spot, APIKey: "key", Secret: "secret"}
-	a.trading.Profiles = []trading.Config{cfg}
-	a.trading.Config = cfg
-	a.toggleRealTrading()
-	s := &a.realTrade
-	if !s.On {
-		t.Fatalf("live trading did not start: %q", s.Message)
-	}
-	s.Querying = false
-	s.Kind, s.SizeMode, s.Amount, s.Price = "limit", "fixed", "0.01", "0.05"
-	s.Updated = time.Now()
-	s.Balances = []trading.Balance{{Asset: "ETH", Total: "10", Free: "10"}}
-	a.spawn = func(fn func()) { fn() }
-	a.post = func(fn func()) { fn() }
+	for _, c := range []struct{ chart, pair, quote string }{
+		{"GATE:ETH_BTC", "ETH_BTC", "BTC"},
+		{"GATE:ETH_USD", "ETH_USD", "USD"},
+	} {
+		t.Run(c.chart, func(t *testing.T) {
+			a := testApp()
+			a.set.DrawTools = false
+			a.file = filepath.Join(t.TempDir(), "settings.json")
+			a.open(c.chart, "1h")
+			a.loading, a.bars = false, fakeBars(600, 3_600_000)
+			transport := &gateOrderTransport{}
+			a.bin.HTTP = &http.Client{Transport: transport}
+			cfg := trading.Config{ID: "gate-spot", Name: "Gate 现货", Default: true, Exchange: trading.Gate, Market: trading.Spot, APIKey: "key", Secret: "secret"}
+			a.trading.Profiles = []trading.Config{cfg}
+			a.trading.Config = cfg
+			a.toggleRealTrading()
+			s := &a.realTrade
+			if !s.On {
+				t.Fatalf("live trading did not start: %q", s.Message)
+			}
+			s.Querying = false
+			s.Kind, s.SizeMode, s.Amount, s.Price = "limit", "fixed", "0.01", "0.05"
+			s.Updated = time.Now()
+			s.Balances = []trading.Balance{{Asset: c.quote, Total: "10", Free: "10"}}
+			a.spawn = func(fn func()) { fn() }
+			a.post = func(fn func()) { fn() }
 
-	tt := newTester(a, true)
-	tt.Resize(1320, 820)
-	tt.Frame()
-	tt.Frame()
-	click(t, tt, "买入")
-	if s.Pending == nil {
-		t.Fatalf("buy was not reviewed: %q", s.Message)
-	}
-	if s.Pending.Request.Symbol != "ETH_BTC" {
-		t.Fatalf("chart order symbol = %q, want ETH_BTC", s.Pending.Request.Symbol)
-	}
-	tt.Frame()
-	click(t, tt, "确认提交真实交易")
-	if s.Writing || s.Pending != nil {
-		t.Fatalf("order not submitted: writing=%v pending=%v msg=%q", s.Writing, s.Pending != nil, s.Message)
-	}
-	if !strings.Contains(transport.body, `"currency_pair":"ETH_BTC"`) {
-		t.Fatalf("order body = %s, want currency_pair ETH_BTC", transport.body)
-	}
-	if strings.Contains(transport.body, `"currency_pair":"ETHBTC"`) {
-		t.Fatalf("order body sent ETHBTC: %s", transport.body)
+			tt := newTester(a, true)
+			tt.Resize(1320, 820)
+			tt.Frame()
+			tt.Frame()
+			click(t, tt, "买入")
+			if s.Pending == nil {
+				t.Fatalf("buy was not reviewed: %q", s.Message)
+			}
+			if s.Pending.Request.Symbol != c.pair {
+				t.Fatalf("chart order symbol = %q, want %s", s.Pending.Request.Symbol, c.pair)
+			}
+			tt.Frame()
+			click(t, tt, "确认提交真实交易")
+			if s.Writing || s.Pending != nil {
+				t.Fatalf("order not submitted: writing=%v pending=%v msg=%q", s.Writing, s.Pending != nil, s.Message)
+			}
+			if !strings.Contains(transport.body, `"currency_pair":"`+c.pair+`"`) {
+				t.Fatalf("order body = %s, want currency_pair %s", transport.body, c.pair)
+			}
+			if flat := strings.ReplaceAll(c.pair, "_", ""); strings.Contains(transport.body, `"currency_pair":"`+flat+`"`) {
+				t.Fatalf("order body sent %s: %s", flat, transport.body)
+			}
+		})
 	}
 }

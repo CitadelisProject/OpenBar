@@ -216,19 +216,28 @@ func realChartSymbol(cfg trading.Config, chart string) (string, error) {
 		return "", errors.New(lang.T("图表与默认账户的现货或永续类型不一致"))
 	}
 	native := strings.TrimSuffix(strings.TrimPrefix(chart, ex.Prefix), ".P")
-	// Gate's names carry an underscore (BTC_USDT, ETH_BTC); other venues'
-	// do not. Parse the pair without it, then spell it as the account's
+	if native == "" || strings.ContainsAny(native, ":/- ") || strings.ToUpper(native) != native {
+		return "", errors.New(lang.T("无法将当前图表转换为交易所交易对"))
+	}
+	// Gate's names carry an underscore (BTC_USDT, ETH_BTC, BTC_USD1); other
+	// venues' do not. Gate lists pairs quoted in many assets, so a Gate chart
+	// reads its pair from the underscore itself; everywhere else the quote is
+	// split off by its usual suffix. Then spell the pair as the account's
 	// exchange does.
 	code := strings.ReplaceAll(native, "_", "")
-	quote := ""
-	for _, q := range []string{"USDT", "USDC", "FDUSD", "BTC", "ETH", "BNB", "EUR", "TRY"} {
-		if strings.HasSuffix(code, q) && len(code) > len(q) {
-			quote = q
-			break
+	base, quote := "", ""
+	if b, q, ok := strings.Cut(native, "_"); ok && ex.Name == "Gate" && b != "" && q != "" && !strings.Contains(q, "_") {
+		base, quote = b, q
+	} else {
+		for _, q := range []string{"USDT", "USDC", "FDUSD", "BTC", "ETH", "BNB", "EUR", "TRY"} {
+			if strings.HasSuffix(code, q) && len(code) > len(q) {
+				quote = q
+				break
+			}
 		}
+		base = strings.TrimSuffix(code, quote)
 	}
-	base := strings.TrimSuffix(code, quote)
-	if quote == "" || strings.ContainsAny(native, ":/- ") || strings.ToUpper(native) != native || perp && quote != "USDT" {
+	if quote == "" || perp && quote != "USDT" {
 		return "", errors.New(lang.T("无法将当前图表转换为交易所交易对"))
 	}
 	switch cfg.Exchange {
