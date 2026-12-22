@@ -216,27 +216,37 @@ func realChartSymbol(cfg trading.Config, chart string) (string, error) {
 		return "", errors.New(lang.T("图表与默认账户的现货或永续类型不一致"))
 	}
 	native := strings.TrimSuffix(strings.TrimPrefix(chart, ex.Prefix), ".P")
-	if ex.Name == "Gate" {
-		// Gate's own names carry an underscore ("BTC_USDT"); the trading
-		// package's normalized ones do not, and it adds Gate's back on the wire.
-		native = strings.ReplaceAll(native, "_", "")
-	}
+	// Gate's names carry an underscore (BTC_USDT, ETH_BTC); other venues'
+	// do not. Parse the pair without it, then spell it as the account's
+	// exchange does.
+	code := strings.ReplaceAll(native, "_", "")
 	quote := ""
 	for _, q := range []string{"USDT", "USDC", "FDUSD", "BTC", "ETH", "BNB", "EUR", "TRY"} {
-		if strings.HasSuffix(native, q) && len(native) > len(q) {
+		if strings.HasSuffix(code, q) && len(code) > len(q) {
 			quote = q
 			break
 		}
 	}
-	base := strings.TrimSuffix(native, quote)
+	base := strings.TrimSuffix(code, quote)
 	if quote == "" || strings.ContainsAny(native, ":/- ") || strings.ToUpper(native) != native || perp && quote != "USDT" {
 		return "", errors.New(lang.T("无法将当前图表转换为交易所交易对"))
 	}
-	if cfg.Exchange == trading.OKX {
+	switch cfg.Exchange {
+	case trading.OKX:
 		native = base + "-" + quote
 		if perp {
 			native += "-SWAP"
 		}
+	case trading.Gate:
+		// Gate's spot orders keep the native pair (BTC_USDT, ETH_BTC);
+		// its perpetual adapter names contracts without the underscore.
+		if perp {
+			native = code
+		} else {
+			native = base + "_" + quote
+		}
+	default:
+		native = code
 	}
 	return native, nil
 }

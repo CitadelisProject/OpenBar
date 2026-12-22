@@ -1,15 +1,22 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"candle/trading"
 )
 
-// A Gate chart trades as the trading package's normalized Gate symbol
-// ("BTCUSDT", without Gate's underscore), and so does any other crypto chart
-// on a Gate account; the trading package adds Gate's underscore back on the
-// wire. Charts on other accounts strip it the same way.
+// A Gate chart trades as the trading package's Gate symbol: perpetuals are
+// normalized without Gate's underscore ("BTCUSDT"), spot pairs keep their
+// native form ("BTC_USDT", "ETH_BTC"), which is what spot orders report back.
+// Charts on other accounts map as their own venue expects.
 func TestRealChartSymbolGate(t *testing.T) {
 	gatePerp := trading.Config{Exchange: trading.Gate, Market: trading.Perpetual}
 	gateSpot := trading.Config{Exchange: trading.Gate, Market: trading.Spot}
@@ -19,10 +26,13 @@ func TestRealChartSymbolGate(t *testing.T) {
 		want  string
 	}{
 		{gatePerp, "GATE:BTC_USDT.P", "BTCUSDT"},
-		{gateSpot, "GATE:BTC_USDT", "BTCUSDT"},
+		{gateSpot, "GATE:BTC_USDT", "BTC_USDT"},
+		{gateSpot, "GATE:ETH_BTC", "ETH_BTC"},
+		{gateSpot, "BTCUSDT", "BTC_USDT"},
 		{gatePerp, "BTCUSDT.P", "BTCUSDT"},
 		{gatePerp, "BYBIT:ETHUSDT.P", "ETHUSDT"},
 		{trading.Config{Exchange: trading.Binance, Market: trading.Perpetual}, "GATE:BTC_USDT.P", "BTCUSDT"},
+		{trading.Config{Exchange: trading.Binance, Market: trading.Spot}, "GATE:ETH_BTC", "ETHBTC"},
 		{trading.Config{Exchange: trading.OKX, Market: trading.Perpetual}, "GATE:BTC_USDT.P", "BTC-USDT-SWAP"},
 	} {
 		got, err := realChartSymbol(c.cfg, c.chart)
@@ -35,5 +45,83 @@ func TestRealChartSymbolGate(t *testing.T) {
 	}
 	if _, err := realChartSymbol(gateSpot, "GATE:BTC_USDT.P"); err == nil {
 		t.Fatal("a spot account traded a perpetual chart")
+	}
+}
+
+// gateOrderTransport answers a Gate spot account and records the order it
+// was sent, so a chart order can be followed to the wire.
+type gateOrderTransport struct {
+	body string
+}
+
+func (t *gateOrderTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	reply := func(status int, body string) (*http.Response, error) {
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}, Request: r}, nil
+	}
+	u := r.URL.String()
+	switch {
+	case r.Method == "POST" && strings.Contains(u, "/api/v4/spot/orders"):
+		b, _ := io.ReadAll(r.Body)
+		t.body = string(b)
+		var req map[string]any
+		_ = json.Unmarshal(b, &req)
+		text, _ := req["text"].(string)
+		return reply(200, fmt.Sprintf(`{"id":"1","text":%q}`, text))
+	case strings.Contains(u, "/api/v4/spot/tickers"):
+		return reply(200, `[{"currency_pair":"ETH_BTC","last":"0.05"}]`)
+	case strings.Contains(u, "/api/v4/spot/accounts"):
+		return reply(200, `[{"currency":"ETH","available":"10","locked":"0"}]`)
+	case strings.Contains(u, "/api/v4/spot/orders"):
+		return reply(200, `[]`)
+	}
+	return reply(404, `{"label":"NOT_FOUND"}`)
+}
+
+// A Gate spot chart on a Gate account sends its native pair to the order
+// endpoint: ETH_BTC stays ETH_BTC, not ETHBTC.
+func TestGateSpotChartOrderKeepsNativePair(t *testing.T) {
+	a := testApp()
+	a.set.DrawTools = false
+	a.file = filepath.Join(t.TempDir(), "settings.json")
+	a.open("GATE:ETH_BTC", "1h")
+	a.loading, a.bars = false, fakeBars(600, 3_600_000)
+	transport := &gateOrderTransport{}
+	a.bin.HTTP = &http.Client{Transport: transport}
+	cfg := trading.Config{ID: "gate-spot", Name: "Gate 现货", Default: true, Exchange: trading.Gate, Market: trading.Spot, APIKey: "key", Secret: "secret"}
+	a.trading.Profiles = []trading.Config{cfg}
+	a.trading.Config = cfg
+	a.toggleRealTrading()
+	s := &a.realTrade
+	if !s.On {
+		t.Fatalf("live trading did not start: %q", s.Message)
+	}
+	s.Querying = false
+	s.Kind, s.SizeMode, s.Amount, s.Price = "limit", "fixed", "0.01", "0.05"
+	s.Updated = time.Now()
+	s.Balances = []trading.Balance{{Asset: "ETH", Total: "10", Free: "10"}}
+	a.spawn = func(fn func()) { fn() }
+	a.post = func(fn func()) { fn() }
+
+	tt := newTester(a, true)
+	tt.Resize(1320, 820)
+	tt.Frame()
+	tt.Frame()
+	click(t, tt, "买入")
+	if s.Pending == nil {
+		t.Fatalf("buy was not reviewed: %q", s.Message)
+	}
+	if s.Pending.Request.Symbol != "ETH_BTC" {
+		t.Fatalf("chart order symbol = %q, want ETH_BTC", s.Pending.Request.Symbol)
+	}
+	tt.Frame()
+	click(t, tt, "确认提交真实交易")
+	if s.Writing || s.Pending != nil {
+		t.Fatalf("order not submitted: writing=%v pending=%v msg=%q", s.Writing, s.Pending != nil, s.Message)
+	}
+	if !strings.Contains(transport.body, `"currency_pair":"ETH_BTC"`) {
+		t.Fatalf("order body = %s, want currency_pair ETH_BTC", transport.body)
+	}
+	if strings.Contains(transport.body, `"currency_pair":"ETHBTC"`) {
+		t.Fatalf("order body sent ETHBTC: %s", transport.body)
 	}
 }
