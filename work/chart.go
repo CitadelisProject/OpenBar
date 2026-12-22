@@ -648,7 +648,7 @@ func appendDayBreaks(out []dayBreak, bars []market.Bar, from, to int, ivMs int64
 // of what TradFi perpetuals trade (market.ZhNames: 比特币, 海力士), or of the
 // US stock they follow (英伟达 NVDAUSDT.P).
 func searchAll(query string, pairs []market.Ticker, futures, stocks, found []market.Instrument, limit int) []market.Ticker {
-	norm := strings.NewReplacer("/", "", "-", "", " ", "")
+	norm := strings.NewReplacer("/", "", "-", "", " ", "", "_", "")
 	q := strings.ToUpper(norm.Replace(query))
 	if q == "" {
 		return nil

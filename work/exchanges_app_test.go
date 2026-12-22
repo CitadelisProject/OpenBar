@@ -10,6 +10,8 @@ import (
 
 	"candle/lang"
 	"candle/market"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // exchangeAPIs answers as Bybit and MEXC do, each with a market or two, BTC
@@ -181,6 +183,24 @@ func TestGateSearchFilter(t *testing.T) {
 	pickExchange(t, tt, "Gate")
 	if !symbolRowShown(t, a, tt, "GATE:BTC_USDT") || !symbolRowShown(t, a, tt, "GATE:ETH_USDT") || symbolRowShown(t, a, tt, "GATE:BTC_USDT.P") {
 		t.Fatal("the Gate filter did not show its spot pairs alone")
+	}
+	// Typed as users write it, without the underscore: Gate's pair is found
+	// beside Binance's, spot and perpetual.
+	click(t, tt, lang.T("选择交易所"))
+	click(t, tt, "全部交易所")
+	tt.Type("btcusdt")
+	tt.Frame()
+	if !symbolRowShown(t, a, tt, "BTCUSDT") || !symbolRowShown(t, a, tt, "GATE:BTC_USDT") || symbolRowShown(t, a, tt, "GATE:BTC_USDT.P") {
+		t.Fatal("the typed code did not show Gate's spot pair beside Binance's")
+	}
+	for range len("btcusdt") {
+		tt.Key(0, ui.KeyBackspace)
+	}
+	click(t, tt, "永续合约")
+	tt.Type("btcusdt")
+	tt.Frame()
+	if !symbolRowShown(t, a, tt, "BTCUSDT.P") || !symbolRowShown(t, a, tt, "GATE:BTC_USDT.P") || symbolRowShown(t, a, tt, "GATE:BTC_USDT") {
+		t.Fatal("the typed code did not show Gate's perpetual beside Binance's")
 	}
 }
 
