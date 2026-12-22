@@ -30,6 +30,39 @@ const (
 type Gate struct {
 	HTTP *http.Client
 	Perp bool
+	// ws overrides the websocket host in tests.
+	ws string
+}
+
+// gateFutStreamUpdates decodes a futures.candlesticks update into bars. Live
+// updates carry the quote volume in "a" (and the contract count in "v"), not
+// the "sum" field of the REST candlestick rows; "sum" is accepted as a
+// fallback. An unreadable payload yields no bars.
+func gateFutStreamUpdates(result []byte) ([]Bar, []bool, error) {
+	var rows []struct {
+		T   int64  `json:"t"`
+		O   string `json:"o"`
+		H   string `json:"h"`
+		L   string `json:"l"`
+		C   string `json:"c"`
+		A   string `json:"a"` // quote volume
+		Sum string `json:"sum"`
+		W   bool   `json:"w"`
+	}
+	if json.Unmarshal(result, &rows) != nil {
+		return nil, nil, nil
+	}
+	bars := make([]Bar, 0, len(rows))
+	closed := make([]bool, 0, len(rows))
+	for _, r := range rows {
+		bar, err := gateFutBar(r.T, r.O, r.H, r.L, r.C, cmp.Or(r.A, r.Sum))
+		if err != nil {
+			return nil, nil, err
+		}
+		bars = append(bars, bar)
+		closed = append(closed, r.W)
+	}
+	return bars, closed, nil
 }
 
 // id is OpenBar's name for Gate's symbol.
@@ -497,6 +530,9 @@ func (g Gate) Stream(ctx context.Context, symbol, interval string, fn func(bar B
 	if g.Perp {
 		channel, wsURL = "futures.candlesticks", gateFutWS
 	}
+	if g.ws != "" {
+		wsURL = g.ws
+	}
 	sub := map[string]any{
 		"time":    time.Now().Unix(),
 		"channel": channel,
@@ -516,24 +552,12 @@ func (g Gate) Stream(ctx context.Context, symbol, interval string, fn func(bar B
 		}
 		at := time.Now().UnixMilli()
 		if g.Perp {
-			var rows []struct {
-				T int64  `json:"t"`
-				O string `json:"o"`
-				H string `json:"h"`
-				L string `json:"l"`
-				C string `json:"c"`
-				A string `json:"a"` // quote volume
-				W bool   `json:"w"`
+			bars, closed, err := gateFutStreamUpdates(m.Result)
+			if err != nil {
+				return err
 			}
-			if err := json.Unmarshal(m.Result, &rows); err != nil {
-				return nil
-			}
-			for _, r := range rows {
-				bar, err := gateFutBar(r.T, r.O, r.H, r.L, r.C, r.A)
-				if err != nil {
-					return err
-				}
-				fn(bar, r.W, at)
+			for i, bar := range bars {
+				fn(bar, closed[i], at)
 			}
 			return nil
 		}

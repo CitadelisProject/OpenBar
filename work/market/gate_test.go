@@ -2,13 +2,17 @@ package market
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 func TestGateParseSpotKlines(t *testing.T) {
@@ -142,4 +146,76 @@ func TestGateBookQuantities(t *testing.T) {
 	if err != nil || id != 7 || !near(bids[100.1], 1.5) || !near(asks[100.2], 0.4) {
 		t.Fatalf("spot book: bids %v asks %v id %d, %v", bids, asks, id, err)
 	}
+}
+
+// A futures.candlesticks websocket update, captured from
+// wss://fx-ws.gateio.ws/v4/ws/usdt, carries the quote volume in "a" (the
+// contract count is "v") and has no "sum" field.
+const gateFutCandleUpdate = `{"channel":"futures.candlesticks","event":"update","result":[{"t":1797934620,"c":"45375","h":"45375","l":"45341.8","o":"45355","a":"249907.83075","n":"1m_BTC_USDT","w":false,"v":55087}]}`
+
+func TestGateFutStreamUpdates(t *testing.T) {
+	var msg gateWSMessage
+	if err := json.Unmarshal([]byte(gateFutCandleUpdate), &msg); err != nil {
+		t.Fatal(err)
+	}
+	bars, closed, err := gateFutStreamUpdates(msg.Result)
+	if err != nil || len(bars) != 1 || len(closed) != 1 || closed[0] {
+		t.Fatalf("bars %v closed %v err %v", bars, closed, err)
+	}
+	b := bars[0]
+	if b.T != 1797934620000 || b.O != 45355 || b.H != 45375 || b.L != 45341.8 || b.C != 45375 {
+		t.Fatalf("bar: %+v", b)
+	}
+	if want := 249907.83075 / 45375; math.Abs(b.V-want) > want*0.001 {
+		t.Fatalf("volume %v, want about %v", b.V, want)
+	}
+	// The REST shape, with "sum", still decodes.
+	bars, _, err = gateFutStreamUpdates([]byte(`[{"t":1797934620,"o":"1","h":"2","l":"1","c":"2","sum":"100","w":true}]`))
+	if err != nil || len(bars) != 1 || bars[0].V != 50 {
+		t.Fatalf("sum fallback: %+v, %v", bars, err)
+	}
+}
+
+// The perpetual chart stream publishes the live bar decoded from Gate's
+// websocket update, so the chart keeps following the market.
+func TestGateFutStreamDeliversBars(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		if _, _, err := c.Read(r.Context()); err != nil { // subscription
+			return
+		}
+		if err := c.Write(r.Context(), websocket.MessageText, []byte(gateFutCandleUpdate)); err != nil {
+			return
+		}
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	g := Gate{HTTP: srv.Client(), Perp: true, ws: "ws" + strings.TrimPrefix(srv.URL, "http")}
+	got := make(chan Bar, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- g.Stream(ctx, "GATE:BTC_USDT.P", "1m", func(bar Bar, closed bool, at int64) {
+			select {
+			case got <- bar:
+			default:
+			}
+		})
+	}()
+	select {
+	case bar := <-got:
+		if bar.T != 1797934620000 || bar.C != 45375 || bar.V <= 0 {
+			t.Fatalf("bar: %+v", bar)
+		}
+	case <-time.After(5 * time.Second):
+		cancel()
+		t.Fatal("no bar delivered")
+	}
+	cancel()
+	<-done
 }
