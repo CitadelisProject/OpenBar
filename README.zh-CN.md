@@ -56,8 +56,8 @@ OpenBar 在同一个全局搜索框（<kbd>⌘K</kbd> 或直接打字）和自�
 
 | 市场分类 | 代码写法示例 | 公开数据源 | 延迟与特性说明 |
 |---|---|---|---|
-| **加密货币现货** | `BTCUSDT`、`BYBIT:ETHUSDT`、`MEXC:SOLUSDT` | Binance (`data-api.binance.vision`) / Bybit v5 / MEXC | 实时 WebSocket，含 1300+ 币安现货，可自定义日线/涨跌起点 |
-| **USDT 永续合约** | `BTCUSDT.P`、`BYBIT:BTCUSDT.P`、`MEXC:ETHUSDT.P` | Binance (`fapi.binance.com`) / Bybit / MEXC | 实时推送，图例显示标记价、资金费率与下次结算倒计时（大陆需代理） |
+| **加密货币现货** | `BTCUSDT`、`BYBIT:ETHUSDT`、`MEXC:SOLUSDT`、`GATE:BTC_USDT` | Binance (`data-api.binance.vision`) / Bybit v5 / MEXC / Gate v4 | 实时 WebSocket，含 1300+ 币安现货，可自定义日线/涨跌起点 |
+| **USDT 永续合约** | `BTCUSDT.P`、`BYBIT:BTCUSDT.P`、`MEXC:ETHUSDT.P`、`GATE:BTC_USDT.P` | Binance (`fapi.binance.com`) / Bybit / MEXC / Gate | 实时推送，图例显示标记价、资金费率与下次结算倒计时（大陆需代理） |
 | **CME 期货** | `CME:NQ`、`CME:MNQ`、`CME:ES`、`CME:MES`、`CME:MGC`、`CME:MCL`、`CME:SI` | Yahoo Finance 公开接口 | 交易所真实成交价，晚 10 分钟，支持 **ETH 全时段 / RTH 常规时段**切换 |
 | **国内期货** | `SHFE:au`、`DCE:i`、`CZCE:SA`、`CFFEX:IF`、`INE:sc`、`GFEX:si`；具体合约如 `SHFE:au2606` | 信易科技天勤行情（DIFF 协议） | 实时，六家交易所 77 个品种，按品种区分夜盘；需要一个免费的快期账号，在「设置 › 数据源」里填写；填好后还有 5 秒 / 15 秒 / 30 秒的秒级 K 线 |
 | **外汇（18 对）** | `FX:EURUSD`、`FX:USDJPY`、`FX:USDCNH` | Yahoo Finance（主要/交叉/人民币货币对） | 按伦敦 0 点切日，小时线拼日线（730 天），无成交量柱 |
@@ -102,7 +102,7 @@ OpenBar 在同一个全局搜索框（<kbd>⌘K</kbd> 或直接打字）和自�
 - **可调宽自选栏与底部详情卡片**：默认宽度 380px 并支持拖拽拉宽（280–640px），也可切换至图表下方多列铺排或一键隐藏；支持 4 列点击排序（自选/最新价/涨跌/涨跌%）、千分位报价、点选一行按 <kbd>Delete</kbd> 或右键移出自选（悬停不遮挡数字）、22px 大图标、CME/沪深/港股角标与延迟 `D` 标识；A 股/港股中文名两行排布不截断；底部集成可折叠、可调高的标的详情卡片。
 - **五色彩旗、自定义清单与全局搜索**：支持红/蓝/绿/橙/紫五色彩旗标记与顶部过滤；可复制默认列表、创建多套自定义自选清单与分区并跨区拖拽排序；支持 <kbd>Space</kbd>/<kbd>↓</kbd> 与 <kbd>Shift+Space</kbd>/<kbd>↑</kbd> 快速顺序切标；点击左上角品种名、按 <kbd>⌘K</kbd> 或在图表区直接打字母即可唤出全局搜索。
 - **自选列表技术扫描器**（<kbd>Alt+S</kbd> 或「工具」菜单）：在选定周期上并行计算当前自选全部品种的 Wilder RSI(14)、MACD(12,26,9) 柱与交叉、EMA(20/50) 趋势、相对放量（RVOL）、布林带(20,2) %B 与综合评级，支持筛选、列排序与点击切图。
-- **加密货币实时 L2 盘口深度**（<kbd>Alt+D</kbd> 或「工具」菜单）：支持 Binance 现货/永续与 Bybit 现货/永续，侧栏实时展示十档盘口、买卖盘差、买卖失衡比例与累计深度曲线，点击任意挂单价可一键创建价格警报。
+- **加密货币实时 L2 盘口深度**（<kbd>Alt+D</kbd> 或「工具」菜单）：支持 Binance 现货/永续、Bybit 现货/永续与 Gate 现货/永续，侧栏实时展示十档盘口、买卖盘差、买卖失衡比例与累计深度曲线，点击任意挂单价可一键创建价格警报。
 
 ### 3. 38 个内置指标与策略、Pine Script v5/v6 与策略回测
 - **38 个按 TradingView 口径校验的内置项**：包含 8 个原生 Go 指标（MA、EMA、BOLL、MACD、RSI、KDJ、VOL 与可视范围成交量分布 **VPVR**，标出 POC、70% 价值区 VAH/VAL、涨跌量拆分与价格轴标签）和 30 个内置 Pine 脚本（覆盖均线、通道、趋势、震荡、波动、成交量，新增**聪明钱结构 SMC**、**K 线形态识别**、**RSI 背离**、**线性回归通道**含 R² 读数，以及 3 个内置策略）。支持叠加多个同类型指标与模板保存/追加。
@@ -135,7 +135,7 @@ Binance 永续入场单的保护单在成交后另行提交。待保护记录保
 
 - 查询余额、当前委托、近期历史订单与永续持仓。
 - 下市价单或限价单、撤单、平掉选定的永续持仓，并提交持仓止盈止损单。
-- 填写交易所原生交易对代码。Binance、Bitget 使用 `BTCUSDT`，OKX 现货使用 `BTC-USDT`，永续使用 `BTC-USDT-SWAP`。OKX 永续数量单位是张；Bitget 现货市价买入选择计价币数量时按计价币金额下单。
+- 填写交易所原生交易对代码。Binance、Bitget 使用 `BTCUSDT`，Gate 使用 `BTC_USDT`，OKX 现货使用 `BTC-USDT`，永续使用 `BTC-USDT-SWAP`。OKX 永续数量单位是张；Bitget 现货市价买入选择计价币数量时按计价币金额下单。
 - 先启用本次会话交易，再核对并确认每笔操作；可在 **设置 › 交易** 按操作关闭确认。网络请求失败时成交状态可能未知，应先刷新订单再决定是否重下。
 
 密钥单独保存在 `settings.json` 同目录下的 `trading/accounts.json`。支持 POSIX 权限的系统上，目录权限为 `0700`，文件权限为 `0600`。该文件明文存储密钥，不参与 OpenBar 的配置导出与同步。账户数据按需刷新，未接入私有账户 WebSocket。交易窗口的交易对独立于图表品种。

@@ -216,6 +216,11 @@ func realChartSymbol(cfg trading.Config, chart string) (string, error) {
 		return "", errors.New(lang.T("图表与默认账户的现货或永续类型不一致"))
 	}
 	native := strings.TrimSuffix(strings.TrimPrefix(chart, ex.Prefix), ".P")
+	if ex.Name == "Gate" {
+		// Gate's own names carry an underscore ("BTC_USDT"); the trading
+		// package's normalized ones do not, and it adds Gate's back on the wire.
+		native = strings.ReplaceAll(native, "_", "")
+	}
 	quote := ""
 	for _, q := range []string{"USDT", "USDC", "FDUSD", "BTC", "ETH", "BNB", "EUR", "TRY"} {
 		if strings.HasSuffix(native, q) && len(native) > len(q) {
