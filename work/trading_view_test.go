@@ -991,3 +991,32 @@ func TestTradeConfirmationShowsUserAmountForContractVenue(t *testing.T) {
 		t.Fatalf("confirmation showed wire contracts instead of the user amount: %s", text)
 	}
 }
+
+// The API trade panel names the base and quote units of a Gate pair, even
+// when the quote's name ends in another quote (ETH_GUSD, BTC_USD1).
+func TestTradePanelNamesGateUnits(t *testing.T) {
+	for sym, want := range map[string]string{
+		"ETH_GUSD":  "GUSD",
+		"BTC_USD1":  "USD1",
+		"BTC_RLUSD": "RLUSD",
+		"ETH_BTC":   "BTC",
+		"ETH_USD":   "USD",
+		"BTC_USDT":  "USDT",
+	} {
+		if got := tradeQuoteCurrency(sym); got != want {
+			t.Fatalf("tradeQuoteCurrency(%q) = %q, want %q", sym, got, want)
+		}
+	}
+	a, _ := tradingTestApp()
+	a.trading.Config = trading.Config{Exchange: trading.Gate, Market: trading.Spot, Demo: false, APIKey: "k", Secret: "s"}
+	a.trading.Symbol, a.trading.Side, a.trading.Kind = "ETH_GUSD", "buy", "limit"
+	a.trading.Tab = "place"
+	a.publishUI()
+	tt := newTester(a, true)
+	tt.Frame()
+	tt.Frame()
+	text := strings.Join(tt.Texts(), "\n")
+	if !strings.Contains(text, "基础币 ETH，计价币 GUSD") {
+		t.Fatalf("trade panel units wrong: %s", text)
+	}
+}

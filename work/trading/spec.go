@@ -37,10 +37,10 @@ func BaseSymbol(symbol string) string {
 			return s[:i]
 		}
 	}
-	// Gate pairs use an underscore: BTC_USDT, ETH_BTC.
+	// Gate pairs use an underscore: BTC_USDT, ETH_BTC, ETH_GUSD, BTC_USD1.
 	if i := strings.LastIndex(s, "_"); i > 0 {
 		switch s[i:] {
-		case "_USDC", "_USD", "_USDT", "_BTC", "_ETH", "_BNB":
+		case "_USDC", "_USD", "_USDT", "_USD1", "_GUSD", "_RLUSD", "_BTC", "_ETH", "_BNB", "_EUR", "_TRY", "_DAI":
 			return s[:i]
 		}
 	}
