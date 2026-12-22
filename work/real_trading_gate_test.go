@@ -52,6 +52,25 @@ func TestRealChartSymbolGate(t *testing.T) {
 	}
 }
 
+// A Gate pair's quote asset, however it is spelled, names the balance that
+// funds the trade and the currency the amounts are shown in.
+func TestRealQuoteGatePairs(t *testing.T) {
+	for sym, want := range map[string]string{
+		"BTC_USDT":  "USDT",
+		"ETH_BTC":   "BTC",
+		"ETH_USD":   "USD",
+		"BTC_USD1":  "USD1",
+		"ETH_GUSD":  "GUSD",
+		"BTC_RLUSD": "RLUSD",
+	} {
+		a := testApp()
+		a.realTrade.Symbol = sym
+		if got := a.realQuote(); got != want {
+			t.Fatalf("realQuote(%s) = %q, want %q", sym, got, want)
+		}
+	}
+}
+
 // gateOrderTransport answers a Gate spot account and records the order it
 // was sent, so a chart order can be followed to the wire.
 type gateOrderTransport struct {
@@ -88,6 +107,7 @@ func TestGateSpotChartOrderKeepsNativePair(t *testing.T) {
 	for _, c := range []struct{ chart, pair, quote string }{
 		{"GATE:ETH_BTC", "ETH_BTC", "BTC"},
 		{"GATE:ETH_USD", "ETH_USD", "USD"},
+		{"GATE:BTC_USD1", "BTC_USD1", "USD1"},
 	} {
 		t.Run(c.chart, func(t *testing.T) {
 			a := testApp()

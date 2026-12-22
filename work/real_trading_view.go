@@ -1512,7 +1512,9 @@ func (a *application) realQuote() string {
 		return "USD"
 	}
 	s := a.realTrade.Symbol
-	for _, quote := range []string{"USDT", "USDC", "FDUSD", "BTC", "ETH", "BNB", "EUR", "TRY"} {
+	// Longer quotes are matched first so USD1, GUSD and RLUSD do not fall
+	// into USD; Gate quotes pairs in all of these.
+	for _, quote := range []string{"USDT", "USDC", "FDUSD", "USD1", "GUSD", "RLUSD", "USD", "BTC", "ETH", "BNB", "EUR", "TRY", "DAI"} {
 		if strings.HasSuffix(strings.TrimSuffix(s, "-SWAP"), quote) {
 			return quote
 		}

@@ -100,6 +100,10 @@ func TestGateExchangeRegistration(t *testing.T) {
 		"GATEIO:BTCUSDT.P": "GATE:BTC_USDT.P",
 		"GATEIO:ETHBTC":    "GATE:ETH_BTC",
 		"GATEIO:WIFUSDT":   "GATE:WIF_USDT",
+		"GATEIO:BTCUSD":    "GATE:BTC_USD",
+		"GATEIO:BTCUSD1":   "GATE:BTC_USD1",
+		"GATEIO:ETHGUSD":   "GATE:ETH_GUSD",
+		"GATEIO:BTCRLUSD":  "GATE:BTC_RLUSD",
 		"GATE:BTC_USDT":    "GATE:BTC_USDT",
 		"gateio:solusdt":   "GATE:SOL_USDT",
 	} {
@@ -215,6 +219,70 @@ func TestGateFutStreamDeliversBars(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		cancel()
 		t.Fatal("no bar delivered")
+	}
+	cancel()
+	<-done
+}
+
+// A futures.tickers websocket update, captured from
+// wss://fx-ws.gateio.ws/v4/ws/usdt, carries its tickers in a result array.
+const gateFutTickerUpdate = `{"channel":"futures.tickers","event":"update","result":[{"contract":"BTC_USDT","last":"45612.5","change_percentage":"0.9220","volume_24h_quote":"3730744834","volume_24h_settle":"3730744834","mark_price":"45612.9"}]}`
+
+func TestGateFutTickerRows(t *testing.T) {
+	var msg gateWSMessage
+	if err := json.Unmarshal([]byte(gateFutTickerUpdate), &msg); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := gateFutTickerRows(msg.Result)
+	if err != nil || len(rows) != 1 || rows[0].Contract != "BTC_USDT" || rows[0].Last != "45612.5" {
+		t.Fatalf("rows %+v, %v", rows, err)
+	}
+	// A bare object decodes as one ticker too.
+	rows, err = gateFutTickerRows([]byte(`{"contract":"ETH_USDT","last":"3000","change_percentage":"1","volume_24h_quote":"10"}`))
+	if err != nil || len(rows) != 1 || rows[0].Contract != "ETH_USDT" {
+		t.Fatalf("object: %+v, %v", rows, err)
+	}
+}
+
+// The perpetual watchlist stream publishes live tickers decoded from Gate's
+// futures.tickers update.
+func TestGateFutWatchDeliversTickers(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		if _, _, err := c.Read(r.Context()); err != nil { // subscription
+			return
+		}
+		if err := c.Write(r.Context(), websocket.MessageText, []byte(gateFutTickerUpdate)); err != nil {
+			return
+		}
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	g := Gate{HTTP: srv.Client(), Perp: true, ws: "ws" + strings.TrimPrefix(srv.URL, "http")}
+	got := make(chan Ticker, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- g.Watch(ctx, []string{"GATE:BTC_USDT.P"}, func(tk Ticker) {
+			select {
+			case got <- tk:
+			default:
+			}
+		})
+	}()
+	select {
+	case tk := <-got:
+		if tk.Symbol != "GATE:BTC_USDT.P" || tk.Last != 45612.5 || tk.QuoteVolume != 3730744834 {
+			t.Fatalf("ticker: %+v", tk)
+		}
+	case <-time.After(5 * time.Second):
+		cancel()
+		t.Fatal("no ticker delivered")
 	}
 	cancel()
 	<-done

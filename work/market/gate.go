@@ -272,11 +272,12 @@ func gateQuantoMultiplier(ctx context.Context, client *http.Client, code string)
 // gateTradingViewName turns TradingView's name for a Gate market into
 // OpenBar's: "BTCUSDT" and "BTCUSDT.P" into "GATE:BTC_USDT" and
 // "GATE:BTC_USDT.P". A name that already has Gate's underscore stays as it is.
+// Longer quotes are matched first so USD1, GUSD and RLUSD do not fall into USD.
 func gateTradingViewName(code string) string {
 	perp := strings.HasSuffix(code, ".P")
 	sym := strings.ToUpper(strings.TrimSuffix(code, ".P"))
 	if !strings.Contains(sym, "_") {
-		for _, q := range []string{"USDT", "USDC", "FDUSD", "BTC", "ETH", "BNB", "USD", "EUR", "TRY", "DAI"} {
+		for _, q := range []string{"USDT", "USDC", "FDUSD", "USD1", "GUSD", "RLUSD", "USD", "BTC", "ETH", "BNB", "EUR", "TRY", "DAI"} {
 			if strings.HasSuffix(sym, q) && len(sym) > len(q) {
 				sym = strings.TrimSuffix(sym, q) + "_" + q
 				break
@@ -513,6 +514,29 @@ type gateWSMessage struct {
 	} `json:"error"`
 }
 
+// gateFutTicker is one row of a futures.tickers update.
+type gateFutTicker struct {
+	Contract         string `json:"contract"`
+	Last             string `json:"last"`
+	ChangePercentage string `json:"change_percentage"`
+	Volume24hQuote   string `json:"volume_24h_quote"`
+	Volume24hSettle  string `json:"volume_24h_settle"`
+}
+
+// gateFutTickerRows decodes a futures.tickers update. Gate sends an array of
+// tickers (one per subscribed contract); a bare object is accepted too.
+func gateFutTickerRows(result []byte) ([]gateFutTicker, error) {
+	var rows []gateFutTicker
+	if err := json.Unmarshal(result, &rows); err == nil {
+		return rows, nil
+	}
+	var one gateFutTicker
+	if err := json.Unmarshal(result, &one); err != nil {
+		return nil, err
+	}
+	return []gateFutTicker{one}, nil
+}
+
 // Stream follows the current bar as Binance.Stream does. Gate's spot and
 // perpetual candlesticks come over separate websocket hosts.
 func (g Gate) Stream(ctx context.Context, symbol, interval string, fn func(bar Bar, closed bool, at int64)) error {
@@ -593,6 +617,9 @@ func (g Gate) Watch(ctx context.Context, symbols []string, fn func(Ticker)) erro
 	if g.Perp {
 		channel, wsURL = "futures.tickers", gateFutWS
 	}
+	if g.ws != "" {
+		wsURL = g.ws
+	}
 	now := time.Now().Unix()
 	subs := make([]any, 0, len(symbols))
 	for _, s := range symbols {
@@ -615,14 +642,8 @@ func (g Gate) Watch(ctx context.Context, symbols []string, fn func(Ticker)) erro
 			return nil
 		}
 		if g.Perp {
-			var rows []struct {
-				Contract         string `json:"contract"`
-				Last             string `json:"last"`
-				ChangePercentage string `json:"change_percentage"`
-				Volume24hQuote   string `json:"volume_24h_quote"`
-				Volume24hSettle  string `json:"volume_24h_settle"`
-			}
-			if err := json.Unmarshal(m.Result, &rows); err != nil {
+			rows, err := gateFutTickerRows(m.Result)
+			if err != nil {
 				return nil
 			}
 			for _, r := range rows {
