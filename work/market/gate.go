@@ -219,6 +219,7 @@ type gateContract struct {
 	OrderPriceRound  string `json:"order_price_round"`
 	QuantoMultiplier string `json:"quanto_multiplier"`
 	InDelisting      bool   `json:"in_delisting"`
+	ContractType     string `json:"contract_type"`
 }
 
 func gateSplitContract(name string) (base, quote string) {
@@ -306,7 +307,16 @@ func (g Gate) perpSymbol(c gateContract) (Symbol, bool) {
 	if err != nil || tick <= 0 {
 		return Symbol{}, false
 	}
-	return Symbol{Name: gatePrefix + c.Name + ".P", Base: base, Quote: quote, Tick: tick}, true
+	sym := Symbol{Name: gatePrefix + c.Name + ".P", Base: base, Quote: quote, Tick: tick}
+	// Gate marks a perpetual's kind the way Binance's underlyingType does:
+	// stocks, indices, metals, commodities, forex, or "" for a coin's.
+	switch c.ContractType {
+	case "stocks":
+		sym.Desc = "股票永续"
+	case "metals", "commodities":
+		sym.Desc = "商品永续"
+	}
+	return sym, true
 }
 
 // pickGateSymbols returns the symbols named, in that order, from all.

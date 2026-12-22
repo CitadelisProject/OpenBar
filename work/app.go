@@ -420,11 +420,12 @@ func newApplication(set settings, file string, bin market.Binance, post func(fun
 		saveImage:      func(string, []byte) (string, error) { return "", nil },
 		saveCSV:        func(string, []byte) (string, error) { return "", nil },
 		saveXLSX:       func(string, []byte) (string, error) { return "", nil },
-		icons:          newIcons("", bin.Icons, bin.Icon),
+		icons:          newIcons("", func(ctx context.Context) (map[string]string, error) { return market.CoinIcons(ctx, bin.HTTP) }, bin.Icon),
 		lang:           ownLanguage(),
 	}
 	// Read the clients at call time: tests and proxies can replace them after
 	// the application is built.
+	a.icons.gate = market.Gate{HTTP: bin.HTTP}.Info
 	a.allFetch = func(ctx context.Context) ([]market.Ticker, error) { return a.bin.Tickers(ctx) }
 	a.oandaFetch = func(ctx context.Context) ([]byte, error) { return market.OandaList(ctx, bin.HTTP, a.oanda) }
 	a.perpFetch = func(ctx context.Context) ([]market.Ticker, error) {
@@ -2288,10 +2289,24 @@ func daySession(sym string) (market.Instrument, bool) {
 }
 
 // perpKind is what a perpetual is: 永续, or for one on a stock or gold,
-// 股票永续 or 商品永续.
+// 股票永续 or 商品永续. A Gate perpetual's symbol info is not in yet in the
+// search: Gate's contract kinds say it then.
 func (a *application) perpKind(sym string) string {
 	if s := a.infos[sym]; s.Desc != "" {
 		return lang.T(s.Desc)
+	}
+	if ex, ok := market.ExchangeOf(sym); ok && ex.Name == "Gate" && market.IsPerp(sym) {
+		base, _ := a.names(sym)
+		if a.icons.gateInfo == nil {
+			a.loadGate()
+		} else {
+			switch a.icons.gateInfo.Perps[iconCoin(base)] {
+			case "stocks":
+				return lang.T("股票永续")
+			case "metals", "commodities":
+				return lang.T("商品永续")
+			}
+		}
 	}
 	return lang.T("永续")
 }

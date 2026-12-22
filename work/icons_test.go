@@ -101,7 +101,7 @@ func TestIconsAreFetchedOnceAndKept(t *testing.T) {
 	if iconOf(a, "BTC"); f.lists != 1 || f.fetches != 2 {
 		t.Fatalf("asked for the list %d times and icons %d times, want 1 and 2", f.lists, f.fetches)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "icons.json")); err != nil {
+	if _, err := os.Stat(iconListFile(dir)); err != nil {
 		t.Fatal(err)
 	}
 	files, _ := os.ReadDir(filepath.Join(dir, "icons"))
@@ -379,8 +379,12 @@ func TestPerpLogos(t *testing.T) {
 		{Name: "MUUSDT.P", Base: "MU", Quote: "USDT", Desc: "股票永续"},
 		{Name: "SKHYNIXUSDT.P", Base: "SKHYNIX", Quote: "USDT", Desc: "股票永续"},
 		{Name: "XAUUSDT.P", Base: "XAU", Quote: "USDT", Desc: "商品永续"},
+		{Name: "GATE:NAS100_USDT.P", Base: "NAS100", Quote: "USDT"},
 	} {
 		a.infos[s.Name] = s
+	}
+	if b, ok := a.badgeOf("GATE:NAS100_USDT.P"); !ok || b.text != "100" {
+		t.Errorf("Gate's NAS100 perpetual: %+v, %v", b, ok)
 	}
 	a.set.Watch = []string{"MUUSDT.P", "SKHYNIXUSDT.P", "XAUUSDT.P"}
 	tt := newTester(a, false)
@@ -449,5 +453,88 @@ func TestIconsEvictedFromMemoryReloadFromDisk(t *testing.T) {
 	}
 	if iconOf(a, "1") == nil || feed.fetches != iconLimit+1 {
 		t.Fatal("evicted icon not recovered from disk")
+	}
+}
+
+// Gate's tokenized stocks wear the US stock's logo, its leveraged tokens
+// the coin or stock they track with a tag, and its stock perpetuals the
+// stock's logo even before their symbol info is in, as in the search;
+// another exchange's code is not taken for Gate's, and the codes kept are
+// read on the next run.
+func TestGateAliasIcons(t *testing.T) {
+	dir := t.TempDir()
+	f := &fakeBinance{urls: map[string]string{"ETH": "https://x/eth.png", "ONDO": "https://x/ondo.png", "NVDA": "https://x/tokenized-nvda.png"}, icon: iconPNG(t, magenta)}
+	a := iconApp(dir, f)
+	a.icons.gate = func(context.Context) (market.GateInfo, error) {
+		return market.GateInfo{
+			Coins: map[string]market.GateCoin{
+				"AAPLG":   {Underlying: "AAPL"},
+				"MUG":     {Underlying: "MU"},
+				"SKHYNIX": {Underlying: "SKHYNIX"},
+				"SOXL5L":  {Underlying: "SOXL", Leveraged: "5L"},
+				"ONDO3S":  {Underlying: "ONDO", Leveraged: "3S"},
+				"ETH5S":   {Underlying: "ETH", Leveraged: "5S"},
+			},
+			Perps: map[string]string{"NVDA": "stocks", "MU": "stocks", "SKHYNIX": "stocks"},
+		}, nil
+	}
+	for _, s := range []market.Symbol{
+		{Name: "GATE:AAPLG_USDT", Base: "AAPLG", Quote: "USDT"},
+		{Name: "GATE:MUG_USDT", Base: "MUG", Quote: "USDT"},
+		{Name: "GATE:SKHYNIX_USDT", Base: "SKHYNIX", Quote: "USDT"},
+		{Name: "GATE:SOXL5L_USDT", Base: "SOXL5L", Quote: "USDT"},
+		{Name: "GATE:ONDO3S_USDT", Base: "ONDO3S", Quote: "USDT"},
+		{Name: "GATE:ETH5S_USDT", Base: "ETH5S", Quote: "USDT"},
+		{Name: "GATE:NVDA_USDT.P", Base: "NVDA", Quote: "USDT", Desc: "股票永续"},
+		{Name: "GATE:MU_USDT.P", Base: "MU", Quote: "USDT"}, // a search row: no symbol info yet
+	} {
+		a.infos[s.Name] = s
+	}
+	a.set.Watch = []string{"GATE:AAPLG_USDT", "GATE:MUG_USDT", "GATE:SKHYNIX_USDT", "GATE:SOXL5L_USDT", "GATE:ONDO3S_USDT", "GATE:ETH5S_USDT", "GATE:NVDA_USDT.P", "GATE:MU_USDT.P", "MUGUSDT"}
+	tt := newTester(a, false)
+	tt.Frame()
+	tt.Frame()
+	for _, u := range []string{market.StockLogo("AAPL"), market.StockLogo("MU"), market.StockLogo("SKHY"), market.StockLogo("SOXL"), market.StockLogo("NVDA"), "https://x/ondo.png", "https://x/eth.png"} {
+		if !slices.Contains(f.got, u) {
+			t.Errorf("%s not fetched: %v", u, f.got)
+		}
+	}
+	// A Gate stock perpetual wears the stock's logo, not a tokenized
+	// stock's icon the same ticker finds in the coin list.
+	if slices.Contains(f.got, "https://x/tokenized-nvda.png") {
+		t.Errorf("Gate's NVDA perpetual wore the tokenized stock's icon: %v", f.got)
+	}
+	if n := slices.Index(f.got, market.StockLogo("MU")); n >= 0 && slices.Contains(f.got[n+1:], market.StockLogo("MU")) {
+		t.Errorf("MUGUSDT, not Gate's, wore Gate's MUG logo: %v", f.got)
+	}
+	if !tt.HasText("5L") || !tt.HasText("3S") || !tt.HasText("5S") {
+		t.Error("a leveraged token has no tag")
+	}
+	if !tt.HasText("股票永续") {
+		t.Error("Gate's stock perpetual has no kind")
+	}
+	if _, err := os.Stat(gateFile(dir)); err != nil {
+		t.Fatal(err)
+	}
+	a.infos["GATE:SKHYNIX_USDT.P"] = market.Symbol{Name: "GATE:SKHYNIX_USDT.P", Base: "SKHYNIX", Quote: "USDT"}
+	if s := a.iconSpec("GATE:SKHYNIX_USDT.P"); s.kind != iconLogo || s.key != "US:SKHY" {
+		t.Errorf("Gate's SKHYNIX perpetual: %+v", s)
+	}
+	if s := a.iconSpec("GATE:NVDA_USDT.P"); s.kind != iconLogo || s.key != "US:NVDA" {
+		t.Errorf("Gate's NVDA perpetual: %+v", s)
+	}
+	if s := a.iconSpec("GATE:MU_USDT.P"); s.kind != iconLogo || s.key != "US:MU" {
+		t.Errorf("Gate's MU perpetual before its info is in: %+v", s)
+	}
+
+	// Another run, Gate out of reach: the codes kept are read.
+	b := iconApp(dir, &fakeBinance{urls: f.urls, icon: f.icon})
+	b.icons.gate = func(context.Context) (market.GateInfo, error) { return market.GateInfo{}, errors.New("offline") }
+	b.set.Watch = []string{"GATE:AAPLG_USDT"}
+	tb := newTester(b, false)
+	tb.Frame()
+	tb.Frame()
+	if b.icons.gateInfo == nil || b.icons.gateInfo.Coins["AAPLG"].Underlying != "AAPL" || b.icons.gateInfo.Perps["NVDA"] != "stocks" {
+		t.Fatalf("kept codes not read: %v", b.icons.gateInfo)
 	}
 }

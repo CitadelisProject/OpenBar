@@ -116,6 +116,31 @@ func TestGateExchangeRegistration(t *testing.T) {
 	}
 }
 
+// Gate's contract_type says what a perpetual trades, as Binance's
+// underlyingType does: a stock, a metal or an oil is marked, a coin's is "".
+func TestGatePerpKinds(t *testing.T) {
+	for ct, want := range map[string]string{
+		"stocks":      "股票永续",
+		"metals":      "商品永续",
+		"commodities": "商品永续",
+		"indices":     "",
+		"forex":       "",
+		"":            "",
+	} {
+		s, ok := (Gate{}).perpSymbol(gateContract{Name: "NVDA_USDT", OrderPriceRound: "0.01", ContractType: ct})
+		if !ok || s.Desc != want {
+			t.Errorf("contract_type %q: %+v, %v; want Desc %q", ct, s, ok, want)
+		}
+	}
+	var c gateContract
+	if err := json.Unmarshal([]byte(`{"name":"NVDA_USDT","order_price_round":"0.01","contract_type":"stocks"}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	if s, ok := (Gate{}).perpSymbol(c); !ok || s.Desc != "股票永续" {
+		t.Fatalf("contract_type not read: %+v, %v", s, ok)
+	}
+}
+
 // A perpetual's book gives sizes in contracts, each worth quanto_multiplier
 // of the base coin, so the book and the depth panel weigh a level in coins as
 // Binance's and Bybit's do. Spot sizes are already in the base coin.
