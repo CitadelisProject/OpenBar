@@ -1920,6 +1920,16 @@ func (a *application) tradeOrderView(t *ui.Theme, k palette) {
 	})
 }
 
+// tradeQty is a position's quantity with its unit: base coins, or contracts
+// where what one holds is not known.
+func tradeQty(cfg trading.Config, p trading.Position) string {
+	unit := "基础币"
+	if _, ok := trading.ContractFace(cfg.Exchange, cfg.Market, p.Symbol); !ok {
+		unit = "张"
+	}
+	return trading.BaseAmount(cfg.Exchange, cfg.Market, p.Symbol, p.Amount) + " " + lang.T(unit)
+}
+
 func (a *application) tradeConfirmation(t *ui.Theme, k palette) {
 	s := &a.trading
 	p := s.Pending
@@ -1959,10 +1969,10 @@ func (a *application) tradeConfirmation(t *ui.Theme, k palette) {
 			case "cancel":
 				line("撤单", lang.F("撤销订单 %s · %s", p.Order.ID, p.Order.Symbol), t.Text)
 			case "close":
-				amount := trading.BaseAmount(cfg.Exchange, cfg.Market, p.Position.Symbol, p.Position.Amount)
+				amount := tradeQty(cfg, p.Position)
 				line("平仓", lang.F("市价平仓 %s · %s · 数量 %s", p.Position.Symbol, tradeWord(p.Position.Side), amount), t.Text)
 			case "protect":
-				amount := trading.BaseAmount(cfg.Exchange, cfg.Market, p.Position.Symbol, p.Position.Amount)
+				amount := tradeQty(cfg, p.Position)
 				line("止盈止损", lang.F("保护持仓 %s · %s · 数量 %s", p.Position.Symbol, tradeWord(p.Position.Side), amount), t.Text)
 				line("触发价", lang.F("止损 %s · 止盈 %s", p.SL, p.TP), t.Text)
 			}
