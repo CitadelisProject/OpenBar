@@ -30,14 +30,15 @@ import (
 
 // The exchanges' clocks.
 var (
-	shanghai = zone("Asia/Shanghai", 8)
-	hongKong = zone("Asia/Hong_Kong", 8)
-	seoul    = zone("Asia/Seoul", 9)
-	tokyo    = zone("Asia/Tokyo", 9)
-	kolkata  = zone("Asia/Kolkata", 5.5)
-	london   = zone("Europe/London", 0)
-	saoPaulo = zone("America/Sao_Paulo", -3)
-	chicago  = zone("America/Chicago", -6)
+	shanghai  = zone("Asia/Shanghai", 8)
+	hongKong  = zone("Asia/Hong_Kong", 8)
+	seoul     = zone("Asia/Seoul", 9)
+	tokyo     = zone("Asia/Tokyo", 9)
+	kolkata   = zone("Asia/Kolkata", 5.5)
+	london    = zone("Europe/London", 0)
+	bucharest = zone("Europe/Bucharest", 2)
+	saoPaulo  = zone("America/Sao_Paulo", -3)
+	chicago   = zone("America/Chicago", -6)
 )
 
 func zone(name string, hours float64) *time.Location {
@@ -87,6 +88,8 @@ var Indices = []Instrument{
 	moexIndex("IMOEX", "俄罗斯 MOEX 指数", "MOEX Russia Index"),
 	moexIndex("RTSI", "俄罗斯 RTS 指数", "RTS Index"),
 	tadawulIndex("TASI", ".TASI", "沙特 TASI 指数", "Tadawul All Share Index"),
+	{ID: "BVB:BET", Code: "BET", Name: "布加勒斯特 BET 指数", Alias: "Bucharest BET Index", Pinyin: "bu jia le si te", Ticker: "^BET.RO", Tick: 0.01, Index: true,
+		Loc: bucharest, Opens: hm(10, 0), Closes: hm(17, 45), Delay: 15 * time.Minute, Venue: "布加勒斯特证券交易所", Currency: "RON"},
 }
 
 // Forex are the currency pairs OpenBar offers, from Yahoo (EURUSD=X): the

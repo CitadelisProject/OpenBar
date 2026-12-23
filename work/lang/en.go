@@ -2365,6 +2365,8 @@ var en = map[string]string{
 	"瑞士证券交易所":                      "SIX Swiss Exchange",
 	"意大利证券交易所":                     "Borsa Italiana",
 	"马德里证券交易所":                     "BME Madrid",
+	"布加勒斯特证券交易所":                   "Bucharest Stock Exchange",
+	"布加勒斯特 BET 指数":                 "Bucharest BET Index",
 	"路威酩轩":                         "LVMH Moet Hennessy Louis Vuitton",
 	"空中客车":                         "Airbus",
 	"欧莱雅":                          "L'Oreal",

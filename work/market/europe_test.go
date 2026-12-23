@@ -32,6 +32,10 @@ func TestEuropeTickers(t *testing.T) {
 		{"MIL:RACE", "RACE.MI", "EUR"},
 		{"MIL:VWCE", "VWCE.MI", "EUR"},
 		{"BME:SAN", "SAN.MC", "EUR"},
+		{"BVB:TLV", "TLV.RO", "RON"},
+		{"BVB:H2O", "H2O.RO", "RON"},
+		{"BVB:TVBETETF", "TVBETETF.RO", "RON"},
+		{"BVB:BET", "^BET.RO", "RON"},
 	} {
 		in, ok := InstrumentOf(c.id)
 		if !ok || in.Ticker != c.ticker || in.Delay != 15*time.Minute || in.Currency != c.currency || !IsYahoo(c.id) || !IsListed(c.id) {
@@ -43,7 +47,7 @@ func TestEuropeTickers(t *testing.T) {
 			}
 		}
 	}
-	for _, q := range []string{"SAP.F", "SAP", "XETR:", "XETR:BT-", "FOO:SAP", "MC.PAR", "7203.T", ".DE"} {
+	for _, q := range []string{"SAP.F", "SAP", "XETR:", "XETR:BT-", "FOO:SAP", "MC.PAR", "7203.T", ".DE", "BET", "BVB:"} {
 		if in, ok := EuShare(q); ok {
 			t.Errorf("%q names %s", q, in.ID)
 		}
@@ -51,29 +55,35 @@ func TestEuropeTickers(t *testing.T) {
 	if in, _ := InstrumentOf("XETR:SAP"); in.Name != "思爱普" || in.Venue != "Xetra" {
 		t.Errorf("SAP from the catalog: %+v", in)
 	}
+	if in, ok := EuShare("BET.RO"); !ok || in.ID != "BVB:BET" || !in.Index || in.Name != "布加勒斯特 BET 指数" {
+		t.Errorf("BET.RO names %+v %v", in, ok)
+	}
 }
 
 // Each trades straight from its open to its close on its own clock: Paris,
 // Frankfurt, Zurich, Milan and Madrid 9:00 to 17:30, London 8:00 to 16:30,
-// Lisbon an hour behind Paris; the day lines fall on the open, summer and
-// winter alike.
+// Lisbon an hour behind Paris, Bucharest 10:00 to 17:45; the day lines fall on
+// the open, summer and winter alike.
 func TestEuropeSessions(t *testing.T) {
 	for _, c := range []struct {
-		id, zone string
-		opens    int
+		id, zone       string
+		opens, minutes int
+		four           int
 	}{
-		{"EURONEXT:MC", "Europe/Paris", 9},
-		{"XAMS:ASML", "Europe/Amsterdam", 9},
-		{"XETR:SAP", "Europe/Berlin", 9},
-		{"LSE:AZN", "Europe/London", 8},
-		{"XLIS:EDP", "Europe/Lisbon", 8},
-		{"SIX:NESN", "Europe/Zurich", 9},
-		{"MIL:ENI", "Europe/Rome", 9},
-		{"BME:ITX", "Europe/Madrid", 9},
+		{"EURONEXT:MC", "Europe/Paris", 9, 510, 3},
+		{"XAMS:ASML", "Europe/Amsterdam", 9, 510, 3},
+		{"XETR:SAP", "Europe/Berlin", 9, 510, 3},
+		{"LSE:AZN", "Europe/London", 8, 510, 3},
+		{"XLIS:EDP", "Europe/Lisbon", 8, 510, 3},
+		{"SIX:NESN", "Europe/Zurich", 9, 510, 3},
+		{"MIL:ENI", "Europe/Rome", 9, 510, 3},
+		{"BME:ITX", "Europe/Madrid", 9, 510, 3},
+		{"BVB:TLV", "Europe/Bucharest", 10, 465, 2},
+		{"BVB:BET", "Europe/Bucharest", 10, 465, 2},
 	} {
 		in, _ := InstrumentOf(c.id)
-		if in.Minutes() != 510 {
-			t.Errorf("%s trades %d minutes, want 510", c.id, in.Minutes())
+		if in.Minutes() != c.minutes {
+			t.Errorf("%s trades %d minutes, want %d", c.id, in.Minutes(), c.minutes)
 		}
 		loc, _ := time.LoadLocation(c.zone)
 		for _, day := range []time.Time{time.Date(2026, 1, 14, 15, 0, 0, 0, loc), time.Date(2026, 7, 14, 15, 0, 0, 0, loc)} {
@@ -82,7 +92,7 @@ func TestEuropeSessions(t *testing.T) {
 				t.Errorf("%s on %s opens %s, want %s", c.id, day.Format("Jan 2"), time.UnixMilli(got).In(loc), want)
 			}
 		}
-		if starts := in.starts(4*time.Hour, 1); len(starts) != 3 || starts[0] != hm(c.opens, 0) {
+		if starts := in.starts(4*time.Hour, 1); len(starts) != c.four || starts[0] != hm(c.opens, 0) {
 			t.Errorf("%s's 4-hour bars open at %v", c.id, starts)
 		}
 	}
@@ -99,6 +109,8 @@ func TestParseSearchEurope(t *testing.T) {
 		{"symbol":"0YP5.IL","exchange":"IOB","quoteType":"EQUITY","shortname":"ADYEN NV"},
 		{"symbol":"CSPX.L","exchange":"LSE","quoteType":"ETF","longname":"iShares Core S&P 500 UCITS ETF USD (Acc)"},
 		{"symbol":"SAP.DE","exchange":"GER","quoteType":"OPTION","shortname":"SAP"},
+		{"symbol":"TRP.RO","exchange":"BVB","quoteType":"EQUITY","longname":"TeraPlast S.A."},
+		{"symbol":"^BET.RO","exchange":"BVB","quoteType":"INDEX","shortname":"BET"},
 		{"symbol":"AAPL","exchange":"NMS","quoteType":"EQUITY","shortname":"Apple Inc."}]}`))
 	if err != nil {
 		t.Fatal(err)
@@ -107,10 +119,10 @@ func TestParseSearchEurope(t *testing.T) {
 	for _, in := range got {
 		ids, names = append(ids, in.ID), append(names, in.Name)
 	}
-	if want := []string{"SIX:NESN", "XAMS:ADYEN", "XETR:1N8", "LSE:CSPX", "US:AAPL"}; !slices.Equal(ids, want) {
+	if want := []string{"SIX:NESN", "XAMS:ADYEN", "XETR:1N8", "LSE:CSPX", "BVB:TRP", "US:AAPL"}; !slices.Equal(ids, want) {
 		t.Fatalf("found %v, want %v", ids, want)
 	}
-	if want := []string{"雀巢", "Adyen", "Adyen N.V.", "iShares 核心标普500 UCITS ETF", "Apple Inc."}; !slices.Equal(names, want) {
+	if want := []string{"雀巢", "Adyen", "Adyen N.V.", "iShares 核心标普500 UCITS ETF", "TeraPlast S.A.", "Apple Inc."}; !slices.Equal(names, want) {
 		t.Fatalf("named %q, want %q", names, want)
 	}
 }
