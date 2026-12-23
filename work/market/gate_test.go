@@ -379,3 +379,28 @@ func TestGateWeeksAndMonthsFollowTheCalendar(t *testing.T) {
 		}
 	}
 }
+
+// Gate keeps 10000 bars of a length. Scrolled back to there, a chart gets
+// what is left and then nothing, not an error it would ask again after.
+func TestGateHistoryEnds(t *testing.T) {
+	for _, id := range []string{"GATE:BTC_USDT", "GATE:BTC_USDT.P"} {
+		g := Gate{HTTP: gateCandles(t), Perp: IsPerp(id)}
+		for _, iv := range []string{"1m", "3m"} { // Gate's own, and made of them
+			end, pages, total := int64(0), 0, 0
+			for ; pages < 20; pages++ {
+				bars, err := g.Klines(context.Background(), id, iv, end, 1000)
+				if err != nil {
+					t.Fatalf("%s %s: page %d: %v", id, iv, pages, err)
+				}
+				total += len(bars)
+				if len(bars) < 1000 {
+					break
+				}
+				end = bars[0].T - 1
+			}
+			if want := map[string]int{"1m": 9900, "3m": 3300}[iv]; pages == 20 || total < want {
+				t.Errorf("%s %s: %d bars in %d pages, want over %d and an end", id, iv, total, pages, want)
+			}
+		}
+	}
+}

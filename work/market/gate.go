@@ -77,6 +77,11 @@ func (g Gate) id(symbol string) string {
 // (3m, 2h, 6h, 12h) are made of them by grouping.
 var gateLengths = []string{"1m", "5m", "15m", "30m", "1h", "4h", "8h", "1d", "1w", "1M"}
 
+// gateReach is how many bars of a length Gate goes back, a few short of its
+// 10000: it answers 400 to a page that begins before them, and the clock
+// moves on while one is asked for.
+const gateReach = 9990
+
 // gateIntervalNames are Gate's names for OpenBar's bar lengths: the spot's
 // week is "7d" and its month "30d".
 var gateIntervalNames = map[string]string{
@@ -116,8 +121,15 @@ func (g Gate) Klines(ctx context.Context, symbol, interval string, end int64, li
 	if err != nil {
 		return nil, err
 	}
-	if limit > 1000 {
-		limit = 1000
+	length, _ := ParseInterval(interval)
+	now := time.Now().UnixMilli()
+	last := now
+	if end > 0 {
+		last = min(end, now)
+	}
+	limit = min(limit, 1000, int((last-now)/length.Ms())+gateReach)
+	if limit <= 0 {
+		return nil, nil
 	}
 	q := url.Values{"interval": {iv}, "limit": {strconv.Itoa(limit)}}
 	if end > 0 {
