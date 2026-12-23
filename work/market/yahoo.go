@@ -531,6 +531,38 @@ func (y Yahoo) klines(ctx context.Context, symbol, interval string, end int64, l
 	return out[max(len(out)-limit, 0):], nil
 }
 
+// Repeats is whether bars, oldest first, have a period of interval twice, as
+// a cache of Yahoo's bars and the backup's does where the two open at
+// different times. A bar opening at an odd time alone is not one: Yahoo has
+// a few such days.
+func (y Yahoo) Repeats(symbol, interval string, bars []Bar) bool {
+	_, ok := backupMarketOf(symbol)
+	iv, ok2 := ParseInterval(interval)
+	if !ok || !ok2 {
+		return false
+	}
+	in, _ := InstrumentOf(symbol)
+	open := func(t int64) int64 { return iv.bucket(t, in.clock(), false) }
+	if g, ok := calendarGrouping(interval, in.clock()); ok {
+		open = g.key
+	} else if iv.Intraday() {
+		p, ok := y.plan(in, interval)
+		if !ok || p.size() == 0 {
+			return false
+		}
+		open = func(t int64) int64 {
+			s := p.start(t)
+			return s + (t-s)/p.size()*p.size()
+		}
+	}
+	for i := 1; i < len(bars); i++ {
+		if open(bars[i-1].T) == open(bars[i].T) {
+			return true
+		}
+	}
+	return false
+}
+
 // groupBars merges bars of ms each into bars of n of them, starting from the
 // session's first: four hours from 18:00 for a future, from 9:30 for a stock
 // or a future's regular hours; a day of them is the session, 23 or 25 hours

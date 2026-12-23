@@ -268,6 +268,41 @@ func TestYahooBackupKeepsTheHours(t *testing.T) {
 	}
 }
 
+// Only a period held twice is a repeat, not a day opening at an odd time.
+func TestYahooRepeats(t *testing.T) {
+	at := func(loc *time.Location, times ...string) []Bar {
+		var out []Bar
+		for _, s := range times {
+			d, err := time.ParseInLocation("2006-01-02 15:04", s, loc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, Bar{T: d.UnixMilli()})
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name, id, iv string
+		y            Yahoo
+		bars         []Bar
+		want         bool
+	}{
+		{"a day twice", "TSE:7203", "1d", Yahoo{}, at(tokyo, "2026-12-21 09:00", "2026-12-22 00:00", "2026-12-22 09:00"), true},
+		{"odd opens", "CME:NQ", "1d", Yahoo{}, at(newYork, "2026-11-25 00:00", "2026-11-26 09:30", "2026-11-27 00:00"), false},
+		{"an afternoon's open", "US:MU", "1d", Yahoo{}, at(newYork, "2026-12-21 13:00", "2026-12-22 09:30"), false},
+		{"days for weeks", "US:MU", "1w", Yahoo{}, at(newYork, "2026-12-21 09:30", "2026-12-22 09:30"), true},
+		{"weeks", "CBOE:VIX", "1w", Yahoo{}, at(newYork, "2026-12-14 01:00", "2026-12-21 01:00"), false},
+		{"two days twice", "US:MU", "2d", Yahoo{}, at(newYork, "2026-12-22 00:00", "2026-12-22 09:30"), true},
+		{"an hour twice", "US:MU", "1h", Yahoo{}, at(newYork, "2026-12-22 09:30", "2026-12-22 10:00", "2026-12-22 10:30"), true},
+		{"hours", "US:MU", "1h", Yahoo{}, at(newYork, "2026-12-21 15:30", "2026-12-22 09:30", "2026-12-22 10:30"), false},
+		{"extended hours", "US:MU", "1h", Yahoo{ETH: true}, at(newYork, "2026-12-22 08:00", "2026-12-22 09:00", "2026-12-22 10:00"), false},
+	} {
+		if got := c.y.Repeats(c.id, c.iv, c.bars); got != c.want {
+			t.Errorf("%s: repeats %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // The bar still trading keeps moving while the backup streams it.
 func TestBackupStreamUpdatesTheNewestBar(t *testing.T) {
 	asked := 0
