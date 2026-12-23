@@ -653,7 +653,7 @@ func (a *application) realOrderControls(t *ui.Theme, k palette, compact bool) {
 			Label(lang.T("真实委托数量")).ReadOnly(s.Writing)
 	}
 	unit := lang.T("基础币")
-	if s.Config.Exchange == trading.OKX && s.Config.Market == trading.Perpetual {
+	if s.Config.Market == trading.Perpetual && trading.PerpetualUsesContracts(s.Config.Exchange) {
 		unit = lang.T("张")
 	}
 	if s.Config.Exchange == trading.Bitget && s.Config.Market == trading.Spot {
@@ -1273,7 +1273,7 @@ func (a *application) buildRealTradingDialog(t *ui.Theme, k palette) {
 						}
 						ui.Text(a.realStatus()).Style(mygostyle.FontSize(11.5), mygostyle.TextColor(t.TextMuted))
 						balance, _, pnl := a.realBalance()
-						st := computeRealStats(s.Config.Exchange, s.History, balance, pnl)
+						st := computeRealStats(s.Config, s.History, balance, pnl)
 						// Balance / available / unrealized tiles are hidden here;
 						// those figures stay available in the trading bar and the
 						// asset balances list below.

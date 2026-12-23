@@ -1549,7 +1549,7 @@ func (a *application) tradeQueryView(t *ui.Theme, k palette) {
 			case len(s.Orders) == 0:
 				tradeEmpty(t, k, lang.T("没有订单"))
 			default:
-				pnlByOrder := computeRealStats(s.Config.Exchange, s.Orders, 0, 0).PnLByOrder
+				pnlByOrder := computeRealStats(s.Config, s.Orders, 0, 0).PnLByOrder
 				cols := []tradeCol{{"时间", 90, false}, {"品种", 132, false}, {"方向", 40, false}, {"类型", 46, false}, {"数量", 56, true}, {"已成交", 56, true},
 					{"价格", 64, true}, {"触发价", 60, true}, {"状态", 50, false}, {"盈亏", 64, true}, {"", tradeButtonsW(t, "撤单"), true}}
 				tradeTable(t, k, "trade-order", cols, len(s.Orders), func(i int, cell func(int, func())) {

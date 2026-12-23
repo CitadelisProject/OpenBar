@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -185,5 +186,56 @@ func TestGateSpotKeepsItsOldPresets(t *testing.T) {
 	bind("GATE:BTC_USDT")
 	if s.Amount != "0.002" || s.SL != "" {
 		t.Fatalf("after a change: size %q, stop %q", s.Amount, s.SL)
+	}
+}
+
+// A Gate perpetual's size is a count of contracts, 10 XRP or 10 million PEPE
+// each, and the bar says so beside the size, whether its face is known.
+func TestGatePerpetualSizeIsInContracts(t *testing.T) {
+	for _, c := range []struct {
+		chart  string
+		market trading.Market
+		want   string
+	}{
+		{"GATE:XRP_USDT.P", trading.Perpetual, "张"},
+		{"GATE:PEPE_USDT.P", trading.Perpetual, "张"},
+		{"GATE:XRP_USDT", trading.Spot, "基础币"},
+	} {
+		a := testApp()
+		a.file = filepath.Join(t.TempDir(), "settings.json")
+		a.open(c.chart, "1h")
+		a.loading, a.bars = false, fakeBars(600, 3_600_000)
+		cfg := trading.Config{ID: "g", Name: "Gate", Default: true, Exchange: trading.Gate, Market: c.market, APIKey: "key", Secret: "secret"}
+		a.trading.Profiles, a.trading.Config = []trading.Config{cfg}, cfg
+		a.toggleRealTrading()
+		tt := newTester(a, true)
+		tt.Resize(1320, 820)
+		tt.Frame()
+		tt.Frame()
+		other := map[string]string{"张": "基础币", "基础币": "张"}[c.want]
+		if !tt.HasText(c.want) || tt.HasText(other) {
+			t.Errorf("%s: the size's unit is not %s", c.chart, c.want)
+		}
+	}
+}
+
+// Gate's perpetual fills are contracts of 0.0001 BTC, its spot ones coins.
+func TestRealStatsCountGateContracts(t *testing.T) {
+	for _, c := range []struct {
+		market trading.Market
+		symbol string
+		want   float64
+	}{
+		{trading.Perpetual, "BTCUSDT", 1},
+		{trading.Spot, "BTC_USDT", 10_000},
+	} {
+		orders := []trading.Order{
+			{ID: "1", Symbol: c.symbol, Side: "buy", Filled: "10", AvgPrice: "50000", Status: "filled", Time: "1700000000000"},
+			{ID: "2", Symbol: c.symbol, Side: "sell", Filled: "10", AvgPrice: "51000", Status: "filled", Time: "1700000001000"},
+		}
+		st := computeRealStats(trading.Config{Exchange: trading.Gate, Market: c.market}, orders, 100, 0)
+		if math.Abs(st.RealizedPnL-c.want) > 1e-9 {
+			t.Errorf("%s: made %v, want %v", c.market, st.RealizedPnL, c.want)
+		}
 	}
 }
