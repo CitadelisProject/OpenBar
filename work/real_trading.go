@@ -91,6 +91,15 @@ func realStopScope(id realIdentity) string {
 	return string(id.Config.Exchange) + "|" + string(id.Config.Market) + "|" + id.Symbol
 }
 
+// presetOf is the preset kept under key. A Gate spot pair's (BTC_USDT) was
+// kept without the underscore up to v0.20.4.
+func presetOf[T any](presets map[string]T, key string) T {
+	if p, ok := presets[key]; ok {
+		return p
+	}
+	return presets[strings.ReplaceAll(key, "_", "")]
+}
+
 // rememberRealStops saves the values currently shown on the toolbar under the
 // bound symbol. current() calls it before serialising settings, so a chart
 // switch (which saves first) cannot strand the old symbol's levels.
@@ -110,7 +119,7 @@ func (a *application) rememberRealStops() {
 // symbol's own values on the toolbar. A symbol never configured starts blank.
 func (a *application) loadRealStops(id realIdentity) {
 	a.rememberRealStops()
-	preset := a.set.RealStopPresets[realStopScope(id)]
+	preset := presetOf(a.set.RealStopPresets, realStopScope(id))
 	a.realTrade.SL, a.realTrade.TP = preset.SL, preset.TP
 }
 
@@ -138,7 +147,7 @@ func (a *application) rememberRealSize() {
 // default (percent 50) with an empty fixed amount.
 func (a *application) loadRealSize(id realIdentity) {
 	a.rememberRealSize()
-	preset := a.set.RealSizePresets[realStopScope(id)]
+	preset := presetOf(a.set.RealSizePresets, realStopScope(id))
 	s := &a.realTrade
 	if preset.SizeMode == "" {
 		s.SizeMode, s.Amount, s.SizePct = defaultRealSizeMode, "", defaultRealSizePct

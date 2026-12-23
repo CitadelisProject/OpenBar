@@ -157,3 +157,33 @@ func TestGateSpotChartOrderKeepsNativePair(t *testing.T) {
 		})
 	}
 }
+
+// Up to v0.20.4 a Gate spot account's sizes and stops were kept by BTCUSDT.
+// Kept by BTC_USDT now, they still come back: without them the size is half
+// the balance.
+func TestGateSpotKeepsItsOldPresets(t *testing.T) {
+	a := testApp()
+	a.set.RealSizePresets = map[string]realSizePreset{"gate|spot|BTCUSDT": {SizeMode: "fixed", Amount: "0.001"}}
+	a.set.RealStopPresets = map[string]realStopPreset{"gate|spot|BTCUSDT": {SL: "40000", TP: "60000"}}
+	cfg := trading.Config{ID: "g", Exchange: trading.Gate, Market: trading.Spot, APIKey: "key", Secret: "secret"}
+	bind := func(chart string) {
+		t.Helper()
+		symbol, err := realChartSymbol(cfg, chart)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.bindRealIdentity(realIdentity{cfg, symbol, chart})
+	}
+	s := &a.realTrade
+	bind("BTCUSDT")
+	if s.SizeMode != "fixed" || s.Amount != "0.001" || s.SL != "40000" || s.TP != "60000" {
+		t.Fatalf("size %s %q, stops %q %q", s.SizeMode, s.Amount, s.SL, s.TP)
+	}
+	// Changed since, the new ones are what comes back.
+	s.Amount, s.SL = "0.002", ""
+	bind("ETHUSDT")
+	bind("GATE:BTC_USDT")
+	if s.Amount != "0.002" || s.SL != "" {
+		t.Fatalf("after a change: size %q, stop %q", s.Amount, s.SL)
+	}
+}
