@@ -77,30 +77,42 @@ func (g Gate) id(symbol string) string {
 // (3m, 2h, 6h, 12h) are made of them by grouping.
 var gateLengths = []string{"1m", "5m", "15m", "30m", "1h", "4h", "8h", "1d", "1w", "1M"}
 
-// gateInterval maps OpenBar's bar length to Gate's name for it: Gate's week
-// is "7d" and its month "30d".
+// gateIntervalNames are Gate's names for OpenBar's bar lengths: the spot's
+// week is "7d" and its month "30d".
 var gateIntervalNames = map[string]string{
 	"1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m",
 	"1h": "1h", "4h": "4h", "8h": "8h", "1d": "1d", "1w": "7d", "1M": "30d",
 }
 
-func gateInterval(key string) (string, error) {
+func (g Gate) interval(key string) (string, error) {
+	if g.Perp && key == "1w" { // the perpetuals' "7d" opens on Thursdays
+		return "1w", nil
+	}
 	if s, ok := gateIntervalNames[key]; ok {
 		return s, nil
 	}
 	return "", fmt.Errorf("gate: no bars of %q", key)
 }
 
+// grouping is how bars of interval are made of Gate's, false for its own.
+// The perpetuals' months are made of days: their "30d" is thirty days.
+func (g Gate) grouping(interval string) (grouping, bool, error) {
+	if g.Perp && interval == "1M" {
+		return grouping{iv: Interval{1, 'M'}, base: "1d", n: 31, loc: time.UTC}, true, nil
+	}
+	return groupingOf(interval, gateLengths, time.UTC)
+}
+
 // Klines returns up to limit (at most 1000) bars opening at or before end,
 // as Binance.Klines.
 func (g Gate) Klines(ctx context.Context, symbol, interval string, end int64, limit int) ([]Bar, error) {
-	if grp, ok, err := groupingOf(interval, gateLengths, time.UTC); err != nil || ok {
+	if grp, ok, err := g.grouping(interval); err != nil || ok {
 		if err != nil {
 			return nil, err
 		}
 		return grp.klines(ctx, g, symbol, end, limit, 1000)
 	}
-	iv, err := gateInterval(interval)
+	iv, err := g.interval(interval)
 	if err != nil {
 		return nil, err
 	}
@@ -550,13 +562,13 @@ func gateFutTickerRows(result []byte) ([]gateFutTicker, error) {
 // Stream follows the current bar as Binance.Stream does. Gate's spot and
 // perpetual candlesticks come over separate websocket hosts.
 func (g Gate) Stream(ctx context.Context, symbol, interval string, fn func(bar Bar, closed bool, at int64)) error {
-	if grp, ok, err := groupingOf(interval, gateLengths, time.UTC); err != nil || ok {
+	if grp, ok, err := g.grouping(interval); err != nil || ok {
 		if err != nil {
 			return err
 		}
 		return grp.stream(ctx, g, symbol, fn)
 	}
-	iv, err := gateInterval(interval)
+	iv, err := g.interval(interval)
 	if err != nil {
 		return err
 	}

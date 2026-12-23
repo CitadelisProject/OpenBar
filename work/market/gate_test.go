@@ -3,11 +3,13 @@ package market
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -53,11 +55,11 @@ func TestGateParseFutKlines(t *testing.T) {
 
 func TestGateIntervals(t *testing.T) {
 	for key, want := range map[string]string{"1m": "1m", "1h": "1h", "1d": "1d", "1w": "7d", "1M": "30d"} {
-		if got, err := gateInterval(key); err != nil || got != want {
-			t.Fatalf("gateInterval(%q) = %q, %v; want %q", key, got, err, want)
+		if got, err := (Gate{}).interval(key); err != nil || got != want {
+			t.Fatalf("interval(%q) = %q, %v; want %q", key, got, err, want)
 		}
 	}
-	if _, err := gateInterval("3m"); err == nil {
+	if _, err := (Gate{}).interval("3m"); err == nil {
 		t.Fatal("3m should be grouped, not native")
 	}
 	for key, wantBase := range map[string]string{"3m": "1m", "2h": "1h", "6h": "1h", "12h": "4h"} {
@@ -311,4 +313,69 @@ func TestGateFutWatchDeliversTickers(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+// gateCandles answers Gate's candlesticks as its API did on 2026-12-23: the
+// limit bars up to to, 400 once they begin over 10000 bars ago; its
+// perpetuals' 7d opens on Thursdays, their 1w on Mondays, their 30d every
+// thirty days.
+func gateCandles(t *testing.T) *http.Client {
+	return &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		q := r.URL.Query()
+		perp := strings.Contains(r.URL.Path, "/futures/")
+		size := map[string]int64{"1m": 60, "1h": 3600, "1d": 86400, "1w": 7 * 86400, "7d": 7 * 86400, "30d": 30 * 86400}[q.Get("interval")]
+		if size == 0 {
+			t.Errorf("asked for %s", r.URL)
+		}
+		var shift int64
+		if q.Get("interval") == "1w" || q.Get("interval") == "7d" && !perp {
+			shift = 4 * 86400
+		}
+		now := time.Now().Unix()
+		to, limit := now, int64(100)
+		if s := q.Get("to"); s != "" {
+			to, _ = strconv.ParseInt(s, 10, 64)
+		}
+		if s := q.Get("limit"); s != "" {
+			limit, _ = strconv.ParseInt(s, 10, 64)
+		}
+		if to-limit*size < now-10_000*size {
+			return reply(400, `{"label":"INVALID_PARAM_VALUE","message":"Candlestick too long ago. Maximum 10000 points ago are allowed"}`), nil
+		}
+		var rows []string
+		last := (to-shift)/size*size + shift
+		for s := last - (limit-1)*size; s <= last; s += size {
+			if perp {
+				rows = append(rows, fmt.Sprintf(`{"t":%d,"o":"10","h":"12","l":"9","c":"10","sum":"100","v":1}`, s))
+			} else {
+				rows = append(rows, fmt.Sprintf(`["%d","100","10","12","9","10","10","true"]`, s))
+			}
+		}
+		return reply(200, "["+strings.Join(rows, ",")+"]"), nil
+	})}
+}
+
+// Weeks open on Monday and months on the 1st, the perpetuals' too, whose
+// 7d and 30d bars at Gate open on Thursdays and every thirty days.
+func TestGateWeeksAndMonthsFollowTheCalendar(t *testing.T) {
+	g := Gate{HTTP: gateCandles(t), Perp: true}
+	weeks, err := g.Klines(context.Background(), "GATE:BTC_USDT.P", "1w", 0, 5)
+	if err != nil || len(weeks) != 5 {
+		t.Fatalf("%d weeks, %v", len(weeks), err)
+	}
+	for _, b := range weeks {
+		if d := time.UnixMilli(b.T).UTC(); d.Weekday() != time.Monday {
+			t.Errorf("a week opens on %s", d)
+		}
+	}
+	months, err := g.Klines(context.Background(), "GATE:BTC_USDT.P", "1M", 0, 5)
+	if err != nil || len(months) != 5 {
+		t.Fatalf("%d months, %v", len(months), err)
+	}
+	for i, b := range months {
+		d := time.UnixMilli(b.T).UTC()
+		if d.Day() != 1 || i > 0 && !time.UnixMilli(months[i-1].T).UTC().AddDate(0, 1, 0).Equal(d) {
+			t.Errorf("a month opens on %s", d)
+		}
+	}
 }
