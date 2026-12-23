@@ -81,6 +81,15 @@ func NewYahoo(h *http.Client) Yahoo {
 	return Yahoo{HTTP: h, Backup: NewBackup(h), rest: &yahooRest{}}
 }
 
+// backup is Backup with y's own hours, so that its bars open when y's do.
+func (y Yahoo) backup() yahooBackup {
+	if b, ok := y.Backup.(Backup); ok {
+		b.RTH, b.ETH = y.RTH, y.ETH
+		return b
+	}
+	return y.Backup
+}
+
 func (y Yahoo) onBackup() bool { return y.rest != nil && y.rest.resting() }
 
 // failedOver is whether err is Yahoo failing, so the backup should answer:
@@ -438,12 +447,12 @@ func (in Instrument) SessionStart(t int64) int64 {
 // answer. The fallback is skipped entirely while Yahoo is cooling off.
 func (y Yahoo) Klines(ctx context.Context, symbol, interval string, end int64, limit int) ([]Bar, error) {
 	if y.onBackup() && y.Backup != nil && y.Backup.Has(symbol) {
-		return y.Backup.Klines(ctx, symbol, interval, end, limit)
+		return y.backup().Klines(ctx, symbol, interval, end, limit)
 	}
 	got, err := y.klines(ctx, symbol, interval, end, limit)
 	if y.failedOver(ctx, err) && y.Backup.Has(symbol) {
 		y.failed()
-		return y.Backup.Klines(ctx, symbol, interval, end, limit)
+		return y.backup().Klines(ctx, symbol, interval, end, limit)
 	}
 	if err == nil {
 		y.passed()
@@ -592,12 +601,12 @@ func (y Yahoo) chart(ctx context.Context, in Instrument, yi yahooInterval, from,
 // first time, so that a closed market has its last bar too.
 func (y Yahoo) Stream(ctx context.Context, symbol, interval string, fn func(bar Bar, closed bool, at int64)) error {
 	if y.onBackup() && y.Backup != nil && y.Backup.Has(symbol) {
-		return y.Backup.Stream(ctx, symbol, interval, fn)
+		return y.backup().Stream(ctx, symbol, interval, fn)
 	}
 	err := y.stream(ctx, symbol, interval, fn)
 	if y.failedOver(ctx, err) && y.Backup.Has(symbol) {
 		y.failed()
-		return y.Backup.Stream(ctx, symbol, interval, fn)
+		return y.backup().Stream(ctx, symbol, interval, fn)
 	}
 	if err == nil || ctx.Err() != nil {
 		y.passed()

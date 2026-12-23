@@ -37,6 +37,7 @@ var (
 	kolkata  = zone("Asia/Kolkata", 5.5)
 	london   = zone("Europe/London", 0)
 	saoPaulo = zone("America/Sao_Paulo", -3)
+	chicago  = zone("America/Chicago", -6)
 )
 
 func zone(name string, hours float64) *time.Location {
