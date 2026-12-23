@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	mygostyle "github.com/egoist/mygo/style"
@@ -154,7 +155,9 @@ func label(p *ui.Painter, x, y float32, sp ui.Span, a align) {
 	case alignEnd:
 		x -= w
 	}
-	if glyph, ok := chartGlyphStyles[sp.Style]; ok && len(sp.Text) > 0 && sp.Text[0] >= '0' && sp.Text[0] <= '9' {
+	// MyGo puts a plain number together from its characters' glyphs, but a
+	// colon's depends on both its neighbours: times take the system's shaping.
+	if glyph, ok := chartGlyphStyles[sp.Style]; ok && len(sp.Text) > 0 && sp.Text[0] >= '0' && sp.Text[0] <= '9' && !strings.Contains(sp.Text, ":") {
 		p.TextSpans(p.ShapeText(sp.Text, glyph, 0), []ui.Span{sp}, x, y-h/2, mygostyle.Palette.Text)
 		return
 	}
