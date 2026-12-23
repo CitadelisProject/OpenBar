@@ -151,10 +151,13 @@ func TestSearchFindsListed(t *testing.T) {
 		{"eurusd", nil, []string{"FX:EURUSD"}},
 		{"eur/usd", nil, []string{"FX:EURUSD"}},
 		{"欧元/美元", nil, []string{"FX:EURUSD"}},
-		{"欧元", nil, []string{"FX:EURUSD", "FX:EURJPY", "FX:EURGBP", "FX:EURCHF", "FX:EURAUD"}},
+		{"欧元", nil, []string{"FX:EURUSD", "FX:EURJPY", "FX:EURGBP", "FX:EURCHF", "FX:EURAUD", "FX:EURRON"}},
 		{"oymy", nil, []string{"FX:EURUSD"}},
 		{"rmb", nil, []string{"FX:USDCNH", "FX:USDCNY"}},
-		{"spx", nil, []string{"TVC:SPX", "LSE:CSPX"}},                          // and the UCITS fund holding it in its code
+		{"usdron", nil, []string{"FX:USDRON"}},
+		{"usd/ron", nil, []string{"FX:USDRON"}},
+		{"eurron", nil, []string{"FX:EURRON"}},
+		{"spx", nil, []string{"TVC:SPX", "BVB:SPX", "LSE:CSPX"}},               // the index, Bucharest's SPX, and the UCITS fund holding it in its code
 		{"s&p", nil, []string{"TVC:SPX", "XETR:SXR8", "LSE:CSPX", "LSE:VUAA"}}, // the index, then the S&P 500 UCITS ETFs
 		{"sp500", nil, []string{"TVC:SPX"}},
 		{"nasdaq", nil, []string{"TVC:IXIC"}},
@@ -230,6 +233,9 @@ func TestForexOnTheChart(t *testing.T) {
 	}
 	if a.priceText("FX:EURUSD", 1.0938525199890137) != "1.09385" || a.priceText("FX:USDJPY", 159.51499938964844) != "159.515" {
 		t.Fatalf("prices %s, %s", a.priceText("FX:EURUSD", 1.0938525199890137), a.priceText("FX:USDJPY", 159.51499938964844))
+	}
+	if a.priceText("FX:USDRON", 5.0) != "5.0000" || a.priceText("FX:JPYRON", 0.0304899998) != "0.0305" {
+		t.Fatalf("leu prices %s, %s", a.priceText("FX:USDRON", 5.0), a.priceText("FX:JPYRON", 0.0304899998))
 	}
 	london, _ := time.LoadLocation("Europe/London")
 	for _, d := range []time.Time{time.Date(2026, 11, 27, 21, 0, 0, 0, london), time.Date(2026, 7, 3, 0, 30, 0, 0, london)} {

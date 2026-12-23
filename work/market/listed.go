@@ -93,7 +93,7 @@ var Indices = []Instrument{
 }
 
 // Forex are the currency pairs OpenBar offers, from Yahoo (EURUSD=X): the
-// majors, the common crosses and the yuan and Hong Kong dollar. Yahoo's days
+// majors, the common crosses, the yuan, Hong Kong dollar and the leu. Yahoo's days
 // begin at midnight in London, its weeks on Monday then, and its pairs carry
 // no volume.
 var Forex = []Instrument{
@@ -115,17 +115,23 @@ var Forex = []Instrument{
 	fx("USD", "CNH", "美元/离岸人民币", "mei yuan li an ren min bi"),
 	fx("USD", "CNY", "美元/人民币", "mei yuan ren min bi"),
 	fx("USD", "HKD", "美元/港元", "mei yuan gang yuan"),
+	fx("USD", "RON", "美元/罗马尼亚列伊", "mei yuan luo ma ni ya lie yi"),
+	fx("EUR", "RON", "欧元/罗马尼亚列伊", "ou yuan luo ma ni ya lie yi"),
+	fx("GBP", "RON", "英镑/罗马尼亚列伊", "ying bang luo ma ni ya lie yi"),
+	fx("CHF", "RON", "瑞郎/罗马尼亚列伊", "rui lang luo ma ni ya lie yi"),
+	fx("CAD", "RON", "加元/罗马尼亚列伊", "jia yuan luo ma ni ya lie yi"),
+	fx("JPY", "RON", "日元/罗马尼亚列伊", "ri yuan luo ma ni ya lie yi"),
 }
 
 // fx is a currency pair, read as EUR/USD and found by its name with or
 // without the slash (欧元美元). Its prices step by a tenth of a pip: five
-// decimals, a yen pair's three, the onshore yuan's four as it is quoted.
+// decimals, a yen pair's three, the onshore yuan's and the leu's four.
 func fx(base, quote, name, pinyin string) Instrument {
 	tick := 0.00001
 	switch quote {
 	case "JPY":
 		tick = 0.001
-	case "CNY":
+	case "CNY", "RON":
 		tick = 0.0001
 	}
 	return Instrument{ID: "FX:" + base + quote, Code: base + "/" + quote, Name: name, Alias: strings.ReplaceAll(name, "/", ""), Pinyin: pinyin,

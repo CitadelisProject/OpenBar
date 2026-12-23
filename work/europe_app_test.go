@@ -133,6 +133,7 @@ func TestBucharestStockExchange(t *testing.T) {
 	for q, want := range map[string]string{
 		"tlv": "BVB:TLV", "TLV.RO": "BVB:TLV", "tlv.ro": "BVB:TLV",
 		"banca transilvania": "BVB:TLV", "hidroelectrica": "BVB:H2O",
+		"teraplast": "BVB:TRP", "transelectrica": "BVB:TEL", "vrancart": "BVB:VNC",
 		"BET": "BVB:BET", "BET.RO": "BVB:BET", "^BET.RO": "BVB:BET",
 	} {
 		if hits := a.findings(q, 5); len(hits) == 0 || hits[0].Symbol != want {

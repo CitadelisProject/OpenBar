@@ -338,6 +338,12 @@ var en = map[string]string{
 	"美元/离岸人民币":       "US Dollar / Offshore Yuan",
 	"美元/人民币":         "US Dollar / Chinese Yuan",
 	"美元/港元":          "US Dollar / Hong Kong Dollar",
+	"美元/罗马尼亚列伊":      "US Dollar / Romanian Leu",
+	"欧元/罗马尼亚列伊":      "Euro / Romanian Leu",
+	"英镑/罗马尼亚列伊":      "British Pound / Romanian Leu",
+	"瑞郎/罗马尼亚列伊":      "Swiss Franc / Romanian Leu",
+	"加元/罗马尼亚列伊":      "Canadian Dollar / Romanian Leu",
+	"日元/罗马尼亚列伊":      "Japanese Yen / Romanian Leu",
 
 	// The day's minutes.
 	"%s 分时 · %s %s": "%s intraday · %s %s",

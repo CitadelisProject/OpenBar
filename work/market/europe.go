@@ -129,7 +129,7 @@ func EuShare(q string) (Instrument, bool) {
 
 // Europe are the European shares and UCITS ETFs the search finds without
 // asking anyone: the blue chips and the funds looked up most.
-var Europe = []Instrument{
+var Europe = slices.Concat([]Instrument{
 	euNamed("EURONEXT", "MC", "路威酩轩", "LVMH Moet Hennessy Louis Vuitton", "lu wei ming xuan", ""),
 	euNamed("EURONEXT", "AIR", "空中客车", "Airbus", "kong zhong ke che", ""),
 	euNamed("EURONEXT", "OR", "欧莱雅", "L'Oreal", "ou lai ya", ""),
@@ -179,7 +179,7 @@ var Europe = []Instrument{
 	euNamed("BVB", "ATB", "Antibiotice", "Antibiotice", "", ""),
 	euNamed("BVB", "ONE", "One United Properties", "One United Properties", "", ""),
 	euNamed("BVB", "TVBETETF", "ETF BET Patria-Tradeville", "ETF BET Patria-Tradeville", "", ""),
-}
+}, bvbShares)
 
 // euNamed is a market of the catalog, found by its Chinese name, its
 // pinyin and its English name; currency, where it is not its exchange's.

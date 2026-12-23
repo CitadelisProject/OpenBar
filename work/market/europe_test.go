@@ -36,6 +36,10 @@ func TestEuropeTickers(t *testing.T) {
 		{"BVB:H2O", "H2O.RO", "RON"},
 		{"BVB:TVBETETF", "TVBETETF.RO", "RON"},
 		{"BVB:BET", "^BET.RO", "RON"},
+		{"BVB:TRP", "TRP.RO", "RON"},
+		{"BVB:TEL", "TEL.RO", "RON"},
+		{"BVB:M", "M.RO", "RON"},
+		{"BVB:WINE", "WINE.RO", "RON"},
 	} {
 		in, ok := InstrumentOf(c.id)
 		if !ok || in.Ticker != c.ticker || in.Delay != 15*time.Minute || in.Currency != c.currency || !IsYahoo(c.id) || !IsListed(c.id) {
@@ -146,5 +150,40 @@ func TestYahooEuropeKlines(t *testing.T) {
 	defer mu.Unlock()
 	if !slices.Contains(asked, "/v8/finance/chart/SAP.DE") {
 		t.Fatalf("asked %v, want SAP.DE's chart", asked)
+	}
+}
+
+// The BVB catalog holds the 276 Bucharest shares Yahoo Finance lists, beside
+// the BET ETF: each is a Bucharest share Yahoo carries as a .RO ticker, in
+// RON, 15 minutes late, with no ID twice; a searched ticker takes the
+// catalog's name.
+func TestBucharestCatalog(t *testing.T) {
+	seen := map[string]bool{}
+	count := 0
+	for _, in := range Europe {
+		if !strings.HasPrefix(in.ID, "BVB:") {
+			continue
+		}
+		if seen[in.ID] {
+			t.Errorf("%s twice in the catalog", in.ID)
+		}
+		seen[in.ID] = true
+		count++
+		if in.Ticker != in.Code+".RO" || in.Currency != "RON" || in.Delay != 15*time.Minute || in.Tick != 0.01 {
+			t.Errorf("%s: %+v", in.ID, in)
+		}
+	}
+	if count != 277 { // the 276 shares Yahoo Finance lists, and the BET ETF
+		t.Errorf("%d BVB markets in the catalog, want 277", count)
+	}
+	for _, c := range []struct{ q, id, name string }{
+		{"TRP.RO", "BVB:TRP", "Teraplast S.A."},
+		{"TEL.RO", "BVB:TEL", "CNTEE Transelectrica SA"},
+		{"M.RO", "BVB:M", "Med Life S.A."},
+		{"WINE.RO", "BVB:WINE", "Purcari Wineries Public Company Limited"},
+	} {
+		if in, ok := EuShare(c.q); !ok || in.ID != c.id || in.Name != c.name {
+			t.Errorf("%s: %+v %v, want %s %q", c.q, in, ok, c.id, c.name)
+		}
 	}
 }
