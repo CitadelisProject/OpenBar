@@ -9,6 +9,9 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
+	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -44,7 +47,7 @@ type fakeBinance struct {
 	none           map[string]bool // addresses with no picture
 }
 
-func (f *fakeBinance) list(context.Context) (map[string]string, error) {
+func (f *fakeBinance) list(context.Context, map[string]string) (map[string]string, error) {
 	f.lists++
 	if f.urls == nil {
 		return nil, errors.New("no list")
@@ -153,6 +156,58 @@ func TestIconListRefreshes(t *testing.T) {
 	}
 	if iconOf(c, "NONE") != nil || f.lists != 1 {
 		t.Fatalf("a coin Binance has no icon for: the list asked for %d times", f.lists)
+	}
+}
+
+// The list v0.20.4 kept has Binance's icons still, and their files: updating
+// with neither site in reach loses none of them, and in reach has the new list.
+func TestIconsOutliveAnUpdate(t *testing.T) {
+	dir := t.TempDir()
+	btc := "https://x/btc.png"
+	if err := os.WriteFile(filepath.Join(dir, "icons.json"), []byte(`{"BTC":"`+btc+`"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(iconFile(dir, "BTC", btc), iconPNG(t, magenta))
+	off := &fakeBinance{}
+	if a := iconApp(dir, off); iconOf(a, "BTC") == nil || off.lists != 1 || off.fetches != 0 {
+		t.Fatalf("offline: no icon, or asked for the list %d times and icons %d times", off.lists, off.fetches)
+	}
+	f := &fakeBinance{urls: map[string]string{"BTC": btc, "GT": "https://x/gt.png"}, icon: iconPNG(t, magenta)}
+	if a := iconApp(dir, f); iconOf(a, "GT") == nil || f.lists != 1 {
+		t.Fatalf("online: no icon of the new list, asked for %d times", f.lists)
+	}
+}
+
+// oneSite is a client for which binance.com is out of reach, and
+// CoinMarketCap has two coins.
+type oneSite struct{}
+
+func (oneSite) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Host != "api.coinmarketcap.com" {
+		return nil, errors.New("out of reach")
+	}
+	body := `{"data":{"cryptoCurrencyMap":[{"id":1,"symbol":"BTC","rank":1},{"id":2,"symbol":"GT","rank":60}]}}`
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}, Request: r}, nil
+}
+
+// With binance.com out of reach, CoinMarketCap's list fills in what the one
+// kept lacks and takes none of its icons.
+func TestIconsOfOneSiteAddToThoseKept(t *testing.T) {
+	dir := t.TempDir()
+	writeIconList(dir, map[string]string{"BTC": "https://x/btc.png", "币安人生": "https://x/life.png"})
+	old := time.Now().Add(-iconListAge - time.Hour)
+	os.Chtimes(iconListFile(dir), old, old)
+	a := iconApp(dir, &fakeBinance{icon: iconPNG(t, magenta)})
+	a.icons.list = func(ctx context.Context, kept map[string]string) (map[string]string, error) {
+		return market.CoinIcons(ctx, &http.Client{Transport: oneSite{}}, kept)
+	}
+	iconOf(a, "BTC")
+	want := map[string]string{"BTC": "https://x/btc.png", "币安人生": "https://x/life.png", "GT": "https://s2.coinmarketcap.com/static/img/coins/64x64/2.png"}
+	if !maps.Equal(a.icons.urls, want) {
+		t.Errorf("the list: %v, want %v", a.icons.urls, want)
+	}
+	if got, _ := readIconList(dir); !maps.Equal(got, want) {
+		t.Errorf("kept %v, want %v", got, want)
 	}
 }
 

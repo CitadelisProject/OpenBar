@@ -55,7 +55,7 @@ const (
 // to the main thread: the list and the icons come in with spawn and post.
 type icons struct {
 	dir   string // the cache folder, "" to keep nothing
-	list  func(context.Context) (map[string]string, error)
+	list  func(ctx context.Context, kept map[string]string) (map[string]string, error)
 	fetch func(ctx context.Context, url string) ([]byte, error)
 	// gate lists what Gate's codes stand for: its tokenized stocks and
 	// leveraged tokens by code ("AAPLG" is Apple's share, "ETH5S" is 5×
@@ -63,22 +63,22 @@ type icons struct {
 	// a stock's); nil when there is none to ask.
 	gate func(context.Context) (market.GateInfo, error)
 
-	urls      map[string]string      // the icons' addresses by coin, once the list is in
-	listing   bool                   // the list is on its way
-	asked     bool                   // Binance gave the list this run
-	listFail  time.Time              // when it last did not come
-	gateInfo  *market.GateInfo       // Gate's codes and perpetual kinds, once read
-	gating    bool                   // Gate's lists are on their way
-	gateFail  time.Time              // when they last did not come
-	bitmaps   map[string]*ui.Bitmap
-	used      map[string]uint64
-	clock     uint64
-	busy      map[string]bool      // coming
-	failed    map[string]time.Time // did not come, and when
-	slots     chan struct{}        // bounds the downloads
+	urls     map[string]string // the icons' addresses by coin, once the list is in
+	listing  bool              // the list is on its way
+	asked    bool              // Binance gave the list this run
+	listFail time.Time         // when it last did not come
+	gateInfo *market.GateInfo  // Gate's codes and perpetual kinds, once read
+	gating   bool              // Gate's lists are on their way
+	gateFail time.Time         // when they last did not come
+	bitmaps  map[string]*ui.Bitmap
+	used     map[string]uint64
+	clock    uint64
+	busy     map[string]bool      // coming
+	failed   map[string]time.Time // did not come, and when
+	slots    chan struct{}        // bounds the downloads
 }
 
-func newIcons(dir string, list func(context.Context) (map[string]string, error), fetch func(context.Context, string) ([]byte, error)) icons {
+func newIcons(dir string, list func(context.Context, map[string]string) (map[string]string, error), fetch func(context.Context, string) ([]byte, error)) icons {
 	return icons{
 		dir: dir, list: list, fetch: fetch,
 		bitmaps: map[string]*ui.Bitmap{}, used: map[string]uint64{}, busy: map[string]bool{}, failed: map[string]time.Time{},
@@ -105,16 +105,17 @@ func (a *application) loadIcons(remote bool) {
 		return
 	}
 	ic.listing = true
-	dir, list := ic.dir, ic.list
+	dir, list, kept := ic.dir, ic.list, ic.urls
 	a.spawn(func() {
 		var urls map[string]string
 		fresh, asked := false, false
 		if !remote {
 			urls, fresh = readIconList(dir)
+			kept = urls
 		}
 		if !fresh {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			got, err := list(ctx)
+			got, err := list(ctx, kept)
 			cancel()
 			if err == nil {
 				urls, asked = got, true
@@ -760,17 +761,26 @@ func iconFile(dir, coin, u string) string {
 }
 
 // iconListFile is where the icons' addresses are kept. Its name carries the
-// list's sources: a list kept before CoinMarketCap joined, or before its
-// tokenized stocks were left out, is not read.
+// list's sources: the one of Binance's alone was oldIconListFile.
 func iconListFile(dir string) string { return filepath.Join(dir, "icons-v3.json") }
 
+// oldIconListFile is where Binance's list was kept up to v0.20.4.
+func oldIconListFile(dir string) string { return filepath.Join(dir, "icons.json") }
+
 // readIconList is the list kept in dir, if any, and whether it is under a
-// week old.
+// week old. The old one stands in, never fresh, until the new one is in.
 func readIconList(dir string) (map[string]string, bool) {
 	if dir == "" {
 		return nil, false
 	}
-	f := iconListFile(dir)
+	if urls, fresh := readIconListFile(iconListFile(dir)); urls != nil {
+		return urls, fresh
+	}
+	urls, _ := readIconListFile(oldIconListFile(dir))
+	return urls, false
+}
+
+func readIconListFile(f string) (map[string]string, bool) {
 	data, err := os.ReadFile(f)
 	if err != nil {
 		return nil, false

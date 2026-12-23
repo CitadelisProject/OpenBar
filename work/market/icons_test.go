@@ -134,20 +134,20 @@ func TestCoinIcons(t *testing.T) {
 		})}
 	}
 	ctx := context.Background()
-	got, err := CoinIcons(ctx, serve(200, 200, cmcBody))
+	got, err := CoinIcons(ctx, serve(200, 200, cmcBody), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got["BTC"] != "https://bin.bnbstatic.com/btc.png" || got["GT"] != "https://s2.coinmarketcap.com/static/img/coins/64x64/4269.png" || len(got) != 2 {
 		t.Fatalf("both: %v", got)
 	}
-	if got, err := CoinIcons(ctx, serve(500, 200, cmcBody)); err != nil || len(got) != 2 || got["BTC"] == "" || got["GT"] == "" {
+	if got, err := CoinIcons(ctx, serve(500, 200, cmcBody), nil); err != nil || len(got) != 2 || got["BTC"] == "" || got["GT"] == "" {
 		t.Fatalf("CoinMarketCap only: %v, %v", got, err)
 	}
-	if got, err := CoinIcons(ctx, serve(200, 500, cmcBody)); err != nil || len(got) != 1 || got["BTC"] != "https://bin.bnbstatic.com/btc.png" {
+	if got, err := CoinIcons(ctx, serve(200, 500, cmcBody), nil); err != nil || len(got) != 1 || got["BTC"] != "https://bin.bnbstatic.com/btc.png" {
 		t.Fatalf("Binance only: %v, %v", got, err)
 	}
-	if _, err := CoinIcons(ctx, serve(500, 500, cmcBody)); err == nil {
+	if _, err := CoinIcons(ctx, serve(500, 500, cmcBody), nil); err == nil {
 		t.Fatal("both failing: no error")
 	}
 }

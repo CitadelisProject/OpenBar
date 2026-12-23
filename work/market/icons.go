@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -159,26 +160,22 @@ func coinCode(s string) bool {
 }
 
 // CoinIcons maps each coin it finds to an icon's address: Binance's list
-// first, CoinMarketCap's for the coins Binance does not list. A source that
-// fails is left out, and only both failing is an error.
-func CoinIcons(ctx context.Context, client *http.Client) (map[string]string, error) {
+// first, CoinMarketCap's for the coins Binance does not list. With one of
+// them out of reach the icons kept, of an older answer, stand in for it:
+// they give way to Binance's and not to CoinMarketCap's. Only both failing is
+// an error.
+func CoinIcons(ctx context.Context, client *http.Client, kept map[string]string) (map[string]string, error) {
 	bin, binErr := Binance{HTTP: client}.Icons(ctx)
 	cmc, cmcErr := cmcIcons(ctx, client)
-	switch {
-	case binErr != nil && cmcErr != nil:
+	if binErr != nil && cmcErr != nil {
 		return nil, fmt.Errorf("%w; %w", binErr, cmcErr)
-	case binErr != nil:
-		return cmc, nil
-	case cmcErr != nil:
-		return bin, nil
 	}
 	out := make(map[string]string, len(bin)+len(cmc))
-	for code, u := range cmc {
-		out[code] = u
+	maps.Copy(out, cmc)
+	if binErr != nil || cmcErr != nil {
+		maps.Copy(out, kept)
 	}
-	for code, u := range bin { // Binance's icons win where both have the coin
-		out[code] = u
-	}
+	maps.Copy(out, bin)
 	return out, nil
 }
 

@@ -420,8 +420,10 @@ func newApplication(set settings, file string, bin market.Binance, post func(fun
 		saveImage:      func(string, []byte) (string, error) { return "", nil },
 		saveCSV:        func(string, []byte) (string, error) { return "", nil },
 		saveXLSX:       func(string, []byte) (string, error) { return "", nil },
-		icons:          newIcons("", func(ctx context.Context) (map[string]string, error) { return market.CoinIcons(ctx, bin.HTTP) }, bin.Icon),
-		lang:           ownLanguage(),
+		icons: newIcons("", func(ctx context.Context, kept map[string]string) (map[string]string, error) {
+			return market.CoinIcons(ctx, bin.HTTP, kept)
+		}, bin.Icon),
+		lang: ownLanguage(),
 	}
 	// Read the clients at call time: tests and proxies can replace them after
 	// the application is built.
