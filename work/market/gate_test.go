@@ -450,3 +450,47 @@ func TestGateWatchOutlivesADelistedPair(t *testing.T) {
 		t.Fatalf("quotes of %v, %v", got, err)
 	}
 }
+
+// Gate closes a connection a minute after its last message, and a quiet pair
+// sends none: OpenBar pings, on the spot's channel and the perpetuals'.
+func TestGateStreamsPing(t *testing.T) {
+	old := pingEvery
+	pingEvery = 10 * time.Millisecond
+	t.Cleanup(func() { pingEvery = old })
+	for _, perp := range []bool{false, true} {
+		pinged := make(chan string, 100)
+		g := gateServer(t, func(msg string) []string {
+			if strings.Contains(msg, "ping") {
+				pinged <- msg
+			}
+			return nil
+		})
+		g.Perp = perp
+		want := map[bool]string{false: "spot.ping", true: "futures.ping"}[perp]
+		for name, run := range map[string]func(context.Context) error{
+			"stream": func(ctx context.Context) error {
+				return g.Stream(ctx, g.id("BTC_USDT"), "1m", func(Bar, bool, int64) {})
+			},
+			"watch": func(ctx context.Context) error {
+				return g.Watch(ctx, []string{g.id("BTC_USDT")}, func(Ticker) {})
+			},
+		} {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			done := make(chan error, 1)
+			go func() { done <- run(ctx) }()
+			select {
+			case msg := <-pinged:
+				if !strings.Contains(msg, want) {
+					t.Errorf("%s pinged %s, want %s", name, msg, want)
+				}
+			case <-ctx.Done():
+				t.Errorf("%s of perp %v sent no ping", name, perp)
+			}
+			cancel()
+			<-done
+			for len(pinged) > 0 {
+				<-pinged
+			}
+		}
+	}
+}

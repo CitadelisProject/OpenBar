@@ -574,6 +574,15 @@ func gateFutTickerRows(result []byte) ([]gateFutTicker, error) {
 	return []gateFutTicker{one}, nil
 }
 
+// ping keeps a connection open: Gate closes one it has sent nothing on for a
+// minute, as on a quiet pair's.
+func (g Gate) ping() any {
+	if g.Perp {
+		return map[string]string{"channel": "futures.ping"}
+	}
+	return map[string]string{"channel": "spot.ping"}
+}
+
 // Stream follows the current bar as Binance.Stream does. Gate's spot and
 // perpetual candlesticks come over separate websocket hosts.
 func (g Gate) Stream(ctx context.Context, symbol, interval string, fn func(bar Bar, closed bool, at int64)) error {
@@ -600,7 +609,7 @@ func (g Gate) Stream(ctx context.Context, symbol, interval string, fn func(bar B
 		"event":   "subscribe",
 		"payload": []any{iv, Code(symbol)},
 	}
-	err = subscribe(ctx, g.HTTP, wsURL, []any{sub}, nil, func(data []byte) error {
+	err = subscribe(ctx, g.HTTP, wsURL, []any{sub}, g.ping(), func(data []byte) error {
 		var m gateWSMessage
 		if err := json.Unmarshal(data, &m); err != nil {
 			return nil
@@ -667,7 +676,7 @@ func (g Gate) Watch(ctx context.Context, symbols []string, fn func(Ticker)) erro
 			"payload": []any{Code(s)},
 		})
 	}
-	err := subscribe(ctx, g.HTTP, wsURL, subs, nil, func(data []byte) error {
+	err := subscribe(ctx, g.HTTP, wsURL, subs, g.ping(), func(data []byte) error {
 		var m gateWSMessage
 		if err := json.Unmarshal(data, &m); err != nil {
 			return nil
