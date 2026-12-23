@@ -1007,6 +1007,10 @@ func TestTradePanelNamesGateUnits(t *testing.T) {
 			t.Fatalf("tradeQuoteCurrency(%q) = %q, want %q", sym, got, want)
 		}
 	}
+	// Coinbase's BTC-PERPETUAL is quoted in dollars: BTC is its base alone.
+	if got := tradeQuoteCurrency("BTC-PERPETUAL"); got != "计价币" {
+		t.Fatalf("BTC-PERPETUAL is quoted in %q", got)
+	}
 	a, _ := tradingTestApp()
 	a.trading.Config = trading.Config{Exchange: trading.Gate, Market: trading.Spot, Demo: false, APIKey: "k", Secret: "s"}
 	a.trading.Symbol, a.trading.Side, a.trading.Kind = "ETH_GUSD", "buy", "limit"

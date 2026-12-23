@@ -1750,7 +1750,7 @@ func tradeQuoteCurrency(symbol string) string {
 	// Longer quotes are matched first so USD1, GUSD and RLUSD do not fall
 	// into USD; Gate quotes pairs in all of these.
 	for _, cur := range []string{"USDT", "USDC", "FDUSD", "USD1", "GUSD", "RLUSD", "USD", "BTC", "ETH", "BNB", "EUR", "TRY", "DAI"} {
-		if strings.HasSuffix(s, cur) {
+		if strings.HasSuffix(s, cur) && s != cur {
 			return cur
 		}
 	}
