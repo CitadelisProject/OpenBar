@@ -95,8 +95,21 @@ func (a *application) klineProfile(sym string) (source, kind, profile string) {
 		}
 	case market.IsEastmoney(sym):
 		source, kind, profile = "Eastmoney", strings.ToLower(strings.SplitN(sym, ":", 2)[0]), "adjusted"
-		if a.set.Unadjusted {
+		if market.IsAShare(sym) {
+			switch a.east.AShareSource {
+			case market.AShareEastmoney:
+				source = "EastmoneyDirect"
+			case market.AShareTencent:
+				source = "Tencent"
+			case market.AShareTDX:
+				source = "TDX"
+			}
+		}
+		switch a.priceAdjustment(sym, "1d") {
+		case market.AdjustmentNone:
 			profile = "unadjusted"
+		case market.AdjustmentBackward:
+			profile = "backward-adjusted"
 		}
 	case market.IsCnFuture(sym):
 		source, kind, profile = "Shinnytech", "futures", "default"

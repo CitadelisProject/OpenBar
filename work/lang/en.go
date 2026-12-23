@@ -2,6 +2,16 @@ package lang
 
 // en is OpenBar's words in English, by their Chinese.
 var en = map[string]string{
+	"切换所有 A 股图表的 K 线和报价数据源":                         "Switch the candle and quote source for every A-share chart",
+	"分钟、小时和指数不复权；通达信仅提供不复权数据":                       "Intraday candles and indices are unadjusted. TDX only provides unadjusted data",
+	"复权仅影响图表；报价、涨跌幅和交易价格仍使用不复权行情。切换复权后，已有画线不会自动换算。": "Adjustment only affects charts. Quotes, market changes and trading prices remain unadjusted. Existing drawings are not converted when adjustment changes.",
+	"后复权":  "Backward adjusted",
+	"复权方式": "Price adjustment",
+	"自动（东方财富 / 腾讯 / 通达信）": "Auto (Eastmoney / Tencent / TDX)",
+
+	"A 股数据源": "A-share data source",
+	"腾讯行情":   "Tencent Finance",
+	"通达信":    "TDX",
 	"开仓已提交，等待交易所持仓确认后继续处理信号":         "Entry submitted; waiting for the exchange position to be confirmed before processing more signals",
 	"Webhook 记录读取失败，已暂停信号推送，请核对记录文件": "Webhook history could not be read. Signal delivery is paused; check the history file",
 	"旧持仓保护单仍在，后续下单已暂停；请核对并撤销残留保护单":   "Old position protection orders remain. Further orders are paused; verify and cancel the remaining protection orders.",
@@ -188,11 +198,8 @@ var en = map[string]string{
 	"盘前": "Pre-market",
 	"盘后": "After-hours",
 	"日线和周线不分时段，两种都一样": "Days and weeks have no sessions: both are the same",
-	"前复权": "ADJ",
-	"不复权": "RAW",
-	"前复权：按分红送转从最新一根往前调整日线、周线和月线，国内行情软件默认如此": "Adjusted: days, weeks and months adjusted for dividends and splits back from the newest bar, as Chinese apps show them",
-	"不复权：日线、周线和月线是当时实际成交的价格":                "Raw: days, weeks and months at the prices they traded at",
-	"分钟和小时 K 线本来就不复权，两种都一样":                 "Minutes and hours are never adjusted: both are the same",
+	"前复权":           "Forward adjusted",
+	"不复权":           "Unadjusted",
 	"连接中":           "Connecting",
 	"加载失败":          "Failed",
 	"实时":            "Live",

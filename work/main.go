@@ -43,6 +43,7 @@ func main() {
 		mygo.App.WhenReady(func() { win.Update(fn) })
 	})
 	a.postModel = mygo.App.WhenReady
+	a.east.MinuteHistory = true
 	a.upd = myGoUpdates()
 	a.icons.dir = iconDir()
 	a.notifyDesktop = func(title, body string) {

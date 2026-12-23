@@ -260,6 +260,7 @@ type application struct {
 	before           style
 	oandaBefore      oandaSettings // the OANDA account as the settings opened, for 取消
 	beforeTq         [2]string
+	ashareBefore     market.AShareSource
 	twelveBefore     twelveSettings // the Twelve Data account as the settings opened, for 取消
 	twelveCheck      twelveCheck
 	beforeAPI        bool
@@ -372,11 +373,13 @@ type application struct {
 }
 
 func newApplication(set settings, file string, bin market.Binance, post func(func())) *application {
+	set.AShareSource = set.AShareSource.Normalized()
+	set.Adjustment = set.Adjustment.Normalized()
 	set.Tabs = tabsOf(set) // settings from before the tabs have the one chart area
 	tq := &market.TqSdk{HTTP: bin.HTTP}
 	tq.SetLogin(set.TqUser, set.TqPass)
 	a := &application{
-		bin: bin, yahoo: market.NewYahoo(bin.HTTP), east: market.Eastmoney{HTTP: bin.HTTP}, tv: market.TVScan{HTTP: bin.HTTP},
+		bin: bin, yahoo: market.NewYahoo(bin.HTTP), east: market.Eastmoney{HTTP: bin.HTTP, AShareSource: set.AShareSource, Adjustment: set.Adjustment}, tv: market.TVScan{HTTP: bin.HTTP},
 		oanda:  market.Oanda{HTTP: bin.HTTP, Token: set.Oanda.Token, Account: set.Oanda.Account, Live: set.Oanda.Live},
 		bq:     market.Biquote{HTTP: bin.HTTP},
 		twelve: market.TwelveData{HTTP: bin.HTTP, Key: set.TwelveData.key()},
@@ -676,6 +679,7 @@ func (a *application) current() settings {
 	s := a.set
 	if a.editing {
 		s.Chart = a.before
+		s.AShareSource = a.ashareBefore
 	}
 	if a.indEditing {
 		s.Charts = slices.Clone(s.Charts)
@@ -923,7 +927,9 @@ func (a *application) feed(ctx context.Context, f *sharedFeed, feed market.Feed,
 						a.refreshWatch()
 					}
 				})
-				a.onPrice(sym, bar.C)
+				if a.barPricesAreQuotes(sym, iv) {
+					a.onPrice(sym, bar.C)
+				}
 				if len(liveBars) > 0 {
 					a.checkIndicatorAlerts(sym, iv, liveBars, closed)
 				}
@@ -1234,6 +1240,9 @@ func (a *application) follow(ctx context.Context, feed market.Feed, list []strin
 		mu.Unlock()
 		if len(batch) > 0 {
 			a.post(func() {
+				if ctx.Err() != nil {
+					return
+				}
 				maps.Copy(a.quotes, batch)
 				a.refreshWatch()
 				for _, t := range batch {
@@ -1809,7 +1818,7 @@ func (a *application) barFeedOf(sym string) market.Feed {
 	}
 	if market.IsEastmoney(sym) {
 		e := a.east
-		e.Raw = a.set.Unadjusted
+		e.Adjustment = a.set.Adjustment
 		return e
 	}
 	return a.feedOf(sym)
