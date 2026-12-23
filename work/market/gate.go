@@ -548,6 +548,9 @@ type gateWSMessage struct {
 	} `json:"error"`
 }
 
+// gateBadArgument is Gate's error for a subscription to a market it has not.
+const gateBadArgument = 2
+
 // gateFutTicker is one row of a futures.tickers update.
 type gateFutTicker struct {
 	Contract         string `json:"contract"`
@@ -670,6 +673,9 @@ func (g Gate) Watch(ctx context.Context, symbols []string, fn func(Ticker)) erro
 			return nil
 		}
 		if m.Error != nil {
+			if m.Event == "subscribe" && m.Error.Code == gateBadArgument { // a pair delisted: the others go on
+				return nil
+			}
 			return fmt.Errorf("gate %s: %s", m.Channel, m.Error.Message)
 		}
 		if m.Channel != channel || m.Event != "update" {

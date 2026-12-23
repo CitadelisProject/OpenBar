@@ -404,3 +404,49 @@ func TestGateHistoryEnds(t *testing.T) {
 		}
 	}
 }
+
+// gateServer is a Gate websocket: each message of a client's goes to answer,
+// and what it returns back to the client.
+func gateServer(t *testing.T, answer func(msg string) []string) Gate {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		for {
+			_, msg, err := c.Read(r.Context())
+			if err != nil {
+				return
+			}
+			for _, s := range answer(string(msg)) {
+				if c.Write(r.Context(), websocket.MessageText, []byte(s)) != nil {
+					return
+				}
+			}
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return Gate{HTTP: srv.Client(), ws: "ws" + strings.TrimPrefix(srv.URL, "http")}
+}
+
+// A watched pair Gate has delisted does not take the others' quotes with it:
+// Gate refuses that subscription alone.
+func TestGateWatchOutlivesADelistedPair(t *testing.T) {
+	g := gateServer(t, func(msg string) []string {
+		if strings.Contains(msg, "GONE_USDT") {
+			return []string{`{"channel":"spot.tickers","event":"subscribe","payload":["GONE_USDT"],"error":{"code":2,"message":"unknown currency pair: GONE_USDT"},"result":{"status":"fail"}}`}
+		}
+		return []string{`{"channel":"spot.tickers","event":"update","result":{"currency_pair":"BTC_USDT","last":"47194","change_percentage":"3.9","quote_volume":"100"}}`}
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var got []string
+	err := g.Watch(ctx, []string{"GATE:GONE_USDT", "GATE:BTC_USDT"}, func(tk Ticker) {
+		got = append(got, tk.Symbol)
+		cancel()
+	})
+	if !slices.Equal(got, []string{"GATE:BTC_USDT"}) {
+		t.Fatalf("quotes of %v, %v", got, err)
+	}
+}
