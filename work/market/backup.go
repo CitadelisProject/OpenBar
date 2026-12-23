@@ -502,21 +502,17 @@ func (b Backup) Watch(ctx context.Context, symbols []string, fn func(Ticker)) er
 	}
 }
 
-// Stream asks for the last few bars again and again, as Yahoo's does, and
-// sends over the ones that are new.
+// Stream asks for the newest bar and the one before again and again and
+// sends both each time, as Yahoo's does: the newest is still trading.
 func (b Backup) Stream(ctx context.Context, symbol, interval string, fn func(bar Bar, closed bool, at int64)) error {
-	var last int64
 	var delay pollDelay
 	for {
-		got, err := b.Klines(ctx, symbol, interval, 0, 4)
+		got, err := b.Klines(ctx, symbol, interval, 0, 2)
 		if err != nil {
 			return err
 		}
 		for _, bar := range got {
-			if bar.T > last {
-				last = bar.T
-				fn(bar, false, time.Now().UnixMilli())
-			}
+			fn(bar, false, time.Now().UnixMilli())
 		}
 		if err := delay.wait(ctx, b.every()); err != nil {
 			return err

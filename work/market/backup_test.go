@@ -3,6 +3,7 @@ package market
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -264,6 +265,29 @@ func TestYahooBackupKeepsTheHours(t *testing.T) {
 	}
 	if got, want := openTimes(bars, newYork), []string{"12-21 10:00"}; !slices.Equal(got, want) {
 		t.Errorf("opens %v, want %v", got, want)
+	}
+}
+
+// The bar still trading keeps moving while the backup streams it.
+func TestBackupStreamUpdatesTheNewestBar(t *testing.T) {
+	asked := 0
+	b := Backup{Every: time.Millisecond, HTTP: backupClient(t, func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.Path, "reinstatement/") {
+			return backupReply(404, nil), nil
+		}
+		asked++
+		return backupReply(200, fmt.Appendf(nil, `var _x=([{"d":"2026-12-22","o":"10","h":"20","l":"9","c":"%d","v":"5"}]);`, 10+asked)), nil
+	})}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var closes []float64
+	_ = b.Stream(ctx, "US:MU", "1d", func(bar Bar, _ bool, _ int64) {
+		if closes = append(closes, bar.C); len(closes) == 3 {
+			cancel()
+		}
+	})
+	if !slices.Equal(closes, []float64{11, 12, 13}) {
+		t.Fatalf("closes %v, want the newest bar's price each time", closes)
 	}
 }
 
